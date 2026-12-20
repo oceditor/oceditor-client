@@ -195,7 +195,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     fun refreshProjects() {
         viewModelScope.launch {
             _state.update { it.copy(loading = true) }
-            runCatching { repository.refreshProjects(client) }
+            runCatching { withContext(Dispatchers.IO) { repository.refreshProjects(client) } }
                 .onSuccess { fromServer -> if (!fromServer) message("离线：显示本地缓存的工程列表") }
                 .onFailure { message("加载工程失败：${it.message}") }
             _state.update { it.copy(loading = false) }
@@ -219,7 +219,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     fun openProject(projectId: String) {
         viewModelScope.launch {
             _state.update { it.copy(loading = true) }
-            runCatching { repository.openProject(client, projectId) }
+            runCatching { withContext(Dispatchers.IO) { repository.openProject(client, projectId) } }
                 .onSuccess { fromServer -> if (!fromServer) message("离线：已打开本地缓存的工程") }
                 .onFailure { message("打开工程失败：${it.message}") }
             _state.update { it.copy(loading = false, selectedTab = WorkspaceUiState.TAB_OVERVIEW) }
@@ -249,7 +249,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         message(if (_state.value.connected) "已提交，正在同步…" else "已保存到离线队列（$count 项）")
         viewModelScope.launch {
             if (_state.value.connected) {
-                runCatching { repository.flush(client, projectId) }
+                runCatching { withContext(Dispatchers.IO) { repository.flush(client, projectId) } }
                     .onSuccess { report -> report.message?.let { message(it) } }
                     .onFailure { message("同步失败：${it.message}") }
             }
@@ -325,11 +325,11 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         super.onCleared()
     }
 
-    private suspend fun onConnected() {
+    private suspend fun onConnected() = withContext(Dispatchers.IO) {
         runCatching { repository.refreshProjects(client) }
             .onFailure { message("加载工程失败：${it.message}") }
-        val project = _state.value.project ?: return
-        val projectId = CborMaps.getString(project, "id") ?: return
+        val project = _state.value.project ?: return@withContext
+        val projectId = CborMaps.getString(project, "id") ?: return@withContext
         runCatching { repository.flush(client, projectId) }
             .onSuccess { report -> report.message?.let { message(it) } }
             .onFailure { message("同步失败：${it.message}") }

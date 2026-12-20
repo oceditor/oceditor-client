@@ -26,6 +26,7 @@ import io.ktor.websocket.send
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -37,6 +38,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.io.IOException
 import java.security.KeyStore
@@ -205,7 +207,8 @@ class OcClient(
     fun connect(url: String, auth: ConnectionAuth) {
         disconnect()
         val target = normalizeUrl(url)
-        connectionJob = scope.launch { connectionLoop(target, auth) }
+        // 握手、登录（含 PBKDF2 派生）与帧编解码都是阻塞/CPU 密集操作，必须离开主线程
+        connectionJob = scope.launch(Dispatchers.IO) { connectionLoop(target, auth) }
     }
 
     fun disconnect() {
@@ -220,7 +223,7 @@ class OcClient(
         currentIdentity = null
         failAll("已断开连接")
         _connection.value = OcConnection(OcPhase.DISCONNECTED)
-        if (current != null) scope.launch { runCatching { current.close() } }
+        if (current != null) scope.launch(Dispatchers.IO) { runCatching { current.close() } }
     }
 
     /** 用户确认证书挑战：持久化信任（仅 canPersistTrust）或仅本次放行；返回是否已持久化。 */
@@ -325,7 +328,7 @@ class OcClient(
             val ws: WebSocketSession = this
             session = ws
             val ack = CompletableDeferred<Map<String, Any?>>()
-            val reader = scope.launch { readLoop(ws, ack) }
+            val reader = scope.launch(Dispatchers.IO) { readLoop(ws, ack) }
             try {
                 sendFrame(
                     ws,
@@ -438,13 +441,15 @@ class OcClient(
             ?: throw OcException("服务端没有下发连接盐")
         val connectionIterations = (authMap?.let { CborMaps.getLong(it, "iterations") }
             ?: AuthProof.DEFAULT_CONNECTION_ITERATIONS.toLong()).toInt()
-        val proof = AuthProof.deriveProof(
-            password = auth.secret,
-            userSalt = Base64.getDecoder().decode(saltText),
-            userIterations = iterations,
-            connectionSalt = Base64.getDecoder().decode(connectionSaltText),
-            connectionIterations = connectionIterations
-        )
+        val proof = withContext(Dispatchers.Default) {
+            AuthProof.deriveProof(
+                password = auth.secret,
+                userSalt = Base64.getDecoder().decode(saltText),
+                userIterations = iterations,
+                connectionSalt = Base64.getDecoder().decode(connectionSaltText),
+                connectionIterations = connectionIterations
+            )
+        }
         return try {
             CborMaps.asMap(rawRequest(ProtocolConstants.OpIds.AUTH_LOGIN, mapOf(
                 "authMethod" to "password",
@@ -576,7 +581,7 @@ class OcClient(
     }
 
     private fun startHeartbeat(ws: WebSocketSession) {
-        heartbeatJob = scope.launch {
+        heartbeatJob = scope.launch(Dispatchers.IO) {
             while (isActive) {
                 delay(heartbeatSec.coerceAtLeast(5).toLong() * 1000L)
                 runCatching {
