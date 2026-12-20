@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OCEditor 编辑器</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --ink: #1c2430;
+      --muted: #64748b;
+      --line: #e2e8f0;
+      --accent: #2f6feb;
+      --soft: #eef3ff;
+      --radius: 8px;
+      font-family: 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); }
+    body { display: flex; flex-direction: column; }
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 2px; padding: 6px 8px;
+      border-bottom: 1px solid var(--line); background: #fbfcfe; user-select: none;
+    }
+    .toolbar button {
+      border: 1px solid transparent; background: transparent; color: var(--ink);
+      border-radius: 5px; min-width: 28px; height: 26px; padding: 0 7px;
+      font-size: 12px; cursor: pointer;
+    }
+    .toolbar button:hover { background: var(--soft); color: var(--accent); }
+    .toolbar .divider { width: 1px; background: var(--line); margin: 4px 4px; }
+    #editor { flex: 1; overflow: auto; }
+    .oc-editor-content {
+      outline: none; min-height: 100%; padding: 28px max(8vw, 32px);
+      font-size: 16px; line-height: 1.85; color: var(--ink);
+    }
+    .oc-editor-content > * + * { margin-top: 0.65em; }
+    .oc-editor-content h1 { font-size: 1.7em; margin-top: 1em; }
+    .oc-editor-content h2 { font-size: 1.35em; margin-top: 1em; }
+    .oc-editor-content blockquote {
+      border-left: 3px solid var(--accent); margin-left: 0; padding-left: 14px; color: var(--muted);
+    }
+    .oc-editor-content pre {
+      background: #f4f6f9; padding: 12px 14px; border-radius: var(--radius); overflow: auto;
+      font-family: Consolas, 'Cascadia Mono', monospace; font-size: 13px;
+    }
+    .oc-editor-content code { background: #f4f6f9; padding: 1px 4px; border-radius: 4px; }
+    .oc-editor-content ul, .oc-editor-content ol { padding-left: 1.4em; }
+    .oc-editor-content p.is-editor-empty:first-child::before {
+      content: '开始书写…'; float: left; color: var(--muted); pointer-events: none; height: 0;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #171b21; --ink: #e6eaf0; --muted: #93a0b3; --line: #2b323c; --soft: #22303f; }
+      .toolbar { background: #1d232b; }
+      .oc-editor-content pre, .oc-editor-content code { background: #20262e; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <button data-action="bold" title="加粗"><strong>B</strong></button>
+    <button data-action="italic" title="斜体"><em>I</em></button>
+    <button data-action="strike" title="删除线"><span style="text-decoration: line-through">S</span></button>
+    <span class="divider"></span>
+    <button data-action="h1" title="一级标题">H1</button>
+    <button data-action="h2" title="二级标题">H2</button>
+    <span class="divider"></span>
+    <button data-action="bullet" title="无序列表">• 列表</button>
+    <button data-action="ordered" title="有序列表">1. 列表</button>
+    <button data-action="quote" title="引用">“”</button>
+    <button data-action="code" title="代码块">&lt;/&gt;</button>
+    <span class="divider"></span>
+    <button data-action="undo" title="撤销（原生）">↶ 撤销</button>
+    <button data-action="redo" title="重做（原生）">↷ 重做</button>
+  </div>
+  <div id="editor"></div>
+  <script src="editor.js"></script>
+</body>
+</html>

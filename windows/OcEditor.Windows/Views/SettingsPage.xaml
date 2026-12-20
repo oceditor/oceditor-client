@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="OcEditor.Windows.Views.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+  <ScrollViewer Padding="24">
+    <StackPanel Spacing="16" MaxWidth="860" HorizontalAlignment="Left">
+      <Border Style="{StaticResource OcCard}">
+        <StackPanel Spacing="8">
+          <TextBlock Text="服务端" Style="{StaticResource OcSection}" />
+          <TextBlock Text="{Binding ServerText}" />
+          <TextBlock Text="{Binding ConnectionText}" Style="{StaticResource OcCaption}" />
+          <TextBlock Text="{Binding ServerVersion}" Style="{StaticResource OcCaption}" />
+          <TextBlock Text="{Binding DataDirText}" Style="{StaticResource OcCaption}" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding FirstRunAdminText}" Style="{StaticResource OcCaption}" TextWrapping="Wrap" />
+          <TextBlock Text="Windows 宿主使用内置 oceditor-server.exe（本机回环 + 账号登录），子进程通过 Job Object 绑定，主程序退出即终止。"
+                     Style="{StaticResource OcCaption}" TextWrapping="Wrap" />
+          <Button Content="重启并重新连接" Command="{Binding RestartServerCommand}" />
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource OcCard}">
+        <StackPanel Spacing="8">
+          <TextBlock Text="连接方式" Style="{StaticResource OcSection}" />
+          <TextBlock Text="{Binding ModeText}" />
+          <TextBlock Text="{Binding IdentityText}" Style="{StaticResource OcCaption}" TextWrapping="Wrap" />
+          <TextBlock Text="本机连接同样需要账号登录，不存在回环免鉴权；首次启动的管理员凭据见服务端日志/首启提示。密码只用于本次登录，不写入磁盘。"
+                     Style="{StaticResource OcCaption}" TextWrapping="Wrap" />
+
+          <StackPanel x:Name="LocalPanel" Spacing="8">
+            <TextBox x:Name="LocalUserBox" Header="用户名（内置服务）" />
+            <PasswordBox x:Name="LocalPasswordBox" Header="密码" />
+            <Button x:Name="LocalLoginButton" Content="登录内置服务" Click="OnLocalLogin" />
+          </StackPanel>
+
+          <StackPanel x:Name="RemotePanel" Spacing="8">
+            <TextBox x:Name="RemoteUrlBox" Header="服务器地址" PlaceholderText="https://主机:4318 或 主机:4318" />
+            <TextBox x:Name="RemoteUserBox" Header="用户名" />
+            <PasswordBox x:Name="RemotePasswordBox" Header="密码" />
+            <Button x:Name="RemoteLoginButton" Content="连接远程服务器" Click="OnRemoteLogin" />
+          </StackPanel>
+
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button x:Name="SwitchToRemoteButton" Content="切换到远程服务器" Click="OnSwitchToRemote" />
+            <Button x:Name="SwitchToLocalButton" Content="切回内置服务" Click="OnSwitchToLocal" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource OcCard}">
+        <StackPanel Spacing="8">
+          <TextBlock Text="外观" Style="{StaticResource OcSection}" />
+          <TextBlock Text="{Binding ThemeSource}" Style="{StaticResource OcCaption}" />
+          <ComboBox x:Name="ThemeBox" Header="界面明暗" SelectedIndex="0" SelectionChanged="OnThemeModeChanged">
+            <ComboBoxItem Content="跟随系统" />
+            <ComboBoxItem Content="浅色" />
+            <ComboBoxItem Content="深色" />
+          </ComboBox>
+          <Button Content="重新应用模组主题" Command="{Binding ApplyThemeCommand}" />
+          <TextBlock Text="模组只能覆盖闭合的语义 token（bg/surface/raised/line/ink/muted/accent/accent-soft/danger/字号/字体/圆角），不能注入任意 XAML。"
+                     Style="{StaticResource OcCaption}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource OcCard}">
+        <StackPanel Spacing="8">
+          <TextBlock Text="编辑器" Style="{StaticResource OcSection}" />
+          <TextBlock Text="正文使用 WebView2 承载 TipTap（仅编辑器），通过本地虚拟主机 oceditor.local 加载，不使用 file://。"
+                     Style="{StaticResource OcCaption}" TextWrapping="Wrap" />
+          <TextBlock Text="原生是唯一权威：编辑器只提交 {txId, baseRev, intent}，原生应用后回 ack；撤销/重做由原生维护。"
+                     Style="{StaticResource OcCaption}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource OcCard}">
+        <StackPanel Spacing="8">
+          <TextBlock Text="安全与开发者模式" Style="{StaticResource OcSection}" />
+          <ToggleSwitch Header="开发者模式"
+                        OnContent="已开启"
+                        OffContent="已关闭"
+                        IsOn="{Binding DeveloperMode, Mode=TwoWay}" />
+          <TextBlock Text="开启后允许安装未签名模组，并允许信任自签服务器证书。生产环境应关闭。"
+                     Style="{StaticResource OcCaption}" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding TrustedCertificatesHint}" Style="{StaticResource OcCaption}" TextWrapping="Wrap" />
+          <Button Content="导入证书…" Click="OnImportCertificate" IsEnabled="{Binding DeveloperMode}" />
+          <ListView ItemsSource="{Binding TrustedCertificates}" SelectionMode="None" MaxHeight="280">
+            <ListView.ItemTemplate>
+              <DataTemplate>
+                <Grid Padding="0,6" ColumnSpacing="8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Grid.Column="0" Spacing="2">
+                    <TextBlock Text="{Binding Subject}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Detail}" Style="{StaticResource OcCaption}" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Button Grid.Column="1"
+                          Content="移除信任"
+                          VerticalAlignment="Center"
+                          Tag="{Binding}"
+                          Click="OnRemoveCertificate" />
+                </Grid>
+              </DataTemplate>
+            </ListView.ItemTemplate>
+          </ListView>
+          <TextBlock Text="证书信任只在本应用内生效，不写入 Windows 根证书存储；过期的证书始终不会被信任。"
+                     Style="{StaticResource OcCaption}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource OcCard}">
+        <StackPanel Spacing="8">
+          <TextBlock Text="本地路径" Style="{StaticResource OcSection}" />
+          <TextBlock x:Name="PathText" Style="{StaticResource OcCaption}" TextWrapping="Wrap" />
+          <TextBlock Text="开发者模式：未签名模组允许安装；生产环境应关闭并配置可信公钥与吊销列表。"
+                     Style="{StaticResource OcCaption}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</Page>

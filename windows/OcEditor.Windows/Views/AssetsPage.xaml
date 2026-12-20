@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="OcEditor.Windows.Views.AssetsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+  <Grid Padding="24">
+    <Border Style="{StaticResource OcCard}">
+      <StackPanel Spacing="10">
+        <TextBlock Text="素材库" Style="{StaticResource OcSection}" />
+        <TextBlock Text="素材通过 v2 协议按 sha256 分片下载；单文件上限 25 MiB。" Style="{StaticResource OcCaption}" />
+        <ListView x:Name="AssetList" ItemsSource="{Binding Assets}" SelectionMode="Single" MaxHeight="560">
+          <ListView.ItemTemplate>
+            <DataTemplate>
+              <StackPanel Padding="0,6">
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Subtitle}" Style="{StaticResource OcCaption}" />
+              </StackPanel>
+            </DataTemplate>
+          </ListView.ItemTemplate>
+        </ListView>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Content="保存到本地" Click="OnDownload" />
+          <Button Content="删除素材" Click="OnDelete" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </Grid>
+</Page>

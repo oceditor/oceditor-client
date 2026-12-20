@@ -1,0 +1,139 @@
+@import './tokens.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-bg text-ink font-sans antialiased;
+  }
+
+  ::selection {
+    background: rgb(var(--accent) / 0.28);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--line)) transparent;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-line px-3 py-2 text-sm font-medium
+      transition-colors hover:bg-raised disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-primary {
+    @apply border-transparent bg-accent text-on-accent hover:bg-accent/90;
+  }
+
+  .btn-ghost {
+    @apply border-transparent bg-transparent hover:bg-raised;
+  }
+
+  .btn-danger {
+    @apply border-transparent bg-danger/10 text-danger hover:bg-danger/20;
+  }
+
+  .btn-sm {
+    @apply px-2 py-1 text-xs;
+  }
+
+  .input {
+    @apply w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm outline-none
+      focus:border-accent focus:ring-2 focus:ring-accent/20;
+  }
+
+  .textarea {
+    @apply input min-h-24 resize-y leading-relaxed;
+  }
+
+  .label {
+    @apply mb-1 block text-xs font-medium tracking-wide text-muted;
+  }
+
+  .card {
+    @apply rounded-2xl border border-line bg-surface;
+  }
+
+  .card-pad {
+    @apply card p-4;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full border border-line bg-raised px-2.5 py-0.5 text-xs text-muted;
+  }
+
+  .nav-item {
+    @apply flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm text-muted transition-colors hover:bg-raised hover:text-ink;
+  }
+
+  .nav-item-active {
+    @apply bg-accent-soft text-accent hover:bg-accent-soft hover:text-accent;
+  }
+
+  .page-title {
+    @apply font-serif text-2xl font-semibold tracking-tight;
+  }
+
+  .section-title {
+    @apply text-sm font-semibold uppercase tracking-widest text-muted;
+  }
+
+  .rich {
+    @apply rounded-xl border border-line bg-surface px-3 py-2 text-sm leading-relaxed;
+  }
+
+  .rich .ProseMirror {
+    @apply min-h-40 outline-none;
+  }
+
+  .rich .ProseMirror p {
+    @apply my-2;
+  }
+
+  .rich .ProseMirror h2 {
+    @apply mb-2 mt-4 font-serif text-lg font-semibold;
+  }
+
+  .rich .ProseMirror ul {
+    @apply my-2 list-disc pl-5;
+  }
+
+  .rich .ProseMirror ol {
+    @apply my-2 list-decimal pl-5;
+  }
+
+  .rich .ProseMirror blockquote {
+    @apply my-2 border-l-2 border-line pl-3 text-muted;
+  }
+
+  .rich .ProseMirror p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    @apply pointer-events-none float-left h-0 text-muted;
+  }
+
+  .prose-render p {
+    @apply my-2;
+  }
+
+  .prose-render h2 {
+    @apply mb-2 mt-4 font-serif text-lg font-semibold;
+  }
+
+  .prose-render ul {
+    @apply my-2 list-disc pl-5;
+  }
+
+  .prose-render blockquote {
+    @apply my-2 border-l-2 border-line pl-3 text-muted;
+  }
+}

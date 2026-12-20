@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="OcEditor.Windows.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    Title="OCEditor">
+  <Grid x:Name="RootGrid" Background="{StaticResource OcBackgroundBrush}">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <Grid Grid.Row="0" Padding="20,14,20,10" Background="{StaticResource OcSurfaceBrush}">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <StackPanel Grid.Column="0" Spacing="2">
+        <TextBlock Text="{Binding ProjectTitle}" Style="{StaticResource OcTitle}" />
+        <TextBlock Text="{Binding ProjectSubtitle}" Style="{StaticResource OcCaption}" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <DropDownButton x:Name="CommandButton" Content="模组命令" IsEnabled="False">
+          <DropDownButton.Flyout>
+            <MenuFlyout x:Name="CommandFlyout" Placement="Bottom" />
+          </DropDownButton.Flyout>
+        </DropDownButton>
+        <Button Content="保存" Command="{Binding SaveCommand}" />
+        <Button Content="刷新" Command="{Binding RefreshCommand}" />
+      </StackPanel>
+    </Grid>
+
+    <InfoBar
+        Grid.Row="0"
+        Margin="20,78,20,0"
+        VerticalAlignment="Top"
+        Severity="Error"
+        IsOpen="{Binding HasError, Mode=OneWay}"
+        Message="{Binding LastError}"
+        Title="出错了" />
+
+    <NavigationView
+        Grid.Row="1"
+        x:Name="Nav"
+        PaneDisplayMode="Left"
+        IsBackButtonVisible="Collapsed"
+        IsSettingsVisible="False"
+        SelectionChanged="OnNavSelectionChanged">
+      <Frame x:Name="ContentFrame" />
+    </NavigationView>
+
+    <Grid Grid.Row="2" Padding="20,8" Background="{StaticResource OcSurfaceBrush}">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <TextBlock Grid.Column="0" Text="{Binding StatusText}" Style="{StaticResource OcCaption}" VerticalAlignment="Center" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+        <ProgressRing IsActive="{Binding IsBusy}" Width="16" Height="16" />
+        <TextBlock Text="{Binding ConnectionText}" Style="{StaticResource OcCaption}" />
+        <TextBlock Text="{Binding ServerText}" Style="{StaticResource OcCaption}" />
+        <TextBlock Text="{Binding ThemeSource}" Style="{StaticResource OcCaption}" />
+      </StackPanel>
+    </Grid>
+  </Grid>
+</Window>

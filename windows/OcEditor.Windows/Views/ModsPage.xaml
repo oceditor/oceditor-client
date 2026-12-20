@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="OcEditor.Windows.Views.ModsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+  <Grid Padding="24">
+    <Border Style="{StaticResource OcCard}">
+      <StackPanel Spacing="10">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <StackPanel Grid.Column="0" Spacing="2">
+            <TextBlock Text="模组" Style="{StaticResource OcSection}" />
+            <TextBlock Text="同一份 .ocmod 在 Windows / Android / webui 可载入；能力按 apiId 授权，系统级能力永不下发。"
+                       Style="{StaticResource OcCaption}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Button Grid.Column="1" Content="安装 .ocmod" Click="OnInstall" VerticalAlignment="Center" />
+        </Grid>
+        <ListView ItemsSource="{Binding ModsList}" SelectionMode="None" MaxHeight="620">
+          <ListView.ItemTemplate>
+            <DataTemplate>
+              <Grid Padding="0,8">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Spacing="2">
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding Subtitle}" Style="{StaticResource OcCaption}" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Id}" Style="{StaticResource OcCaption}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <Button Content="启用/禁用" Tag="{Binding}" Click="OnToggle" />
+                  <Button Content="卸载" Tag="{Binding}" Click="OnUninstall" />
+                </StackPanel>
+              </Grid>
+            </DataTemplate>
+          </ListView.ItemTemplate>
+        </ListView>
+      </StackPanel>
+    </Border>
+  </Grid>
+</Page>

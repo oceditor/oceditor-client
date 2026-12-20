@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>oceditor-winui-smoke</AssemblyName>
+    <RootNamespace>OcEditor.Windows.Smoke</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\oceditor-core\shared\OcEditor.Protocol\OcEditor.Protocol.csproj" />
+    <ProjectReference Include="..\..\oceditor-core\shared\OcEditor.ModHost\OcEditor.ModHost.csproj" />
+  </ItemGroup>
+
+  <!-- 复用 WinUI 宿主的纯逻辑服务（不含任何 Microsoft.UI.Xaml 依赖） -->
+  <ItemGroup>
+    <Compile Include="..\OcEditor.Windows\Infra\ObservableObject.cs" Link="Linked\ObservableObject.cs" />
+    <Compile Include="..\OcEditor.Windows\Models\Models.cs" Link="Linked\Models.cs" />
+    <Compile Include="..\OcEditor.Windows\Models\AdminModels.cs" Link="Linked\AdminModels.cs" />
+    <Compile Include="..\OcEditor.Windows\Services\ConnectionSettings.cs" Link="Linked\ConnectionSettings.cs" />
+    <Compile Include="..\OcEditor.Windows\ViewModels\AdminViewModel.cs" Link="Linked\AdminViewModel.cs" />
+    <Compile Include="..\OcEditor.Windows\Services\ServerProcessManager.cs" Link="Linked\ServerProcessManager.cs" />
+    <Compile Include="..\OcEditor.Windows\Services\SecuritySettings.cs" Link="Linked\SecuritySettings.cs" />
+    <Compile Include="..\OcEditor.Windows\Services\CertificateTrust.cs" Link="Linked\CertificateTrust.cs" />
+    <Compile Include="..\OcEditor.Windows\Services\V2RpcClient.cs" Link="Linked\V2RpcClient.cs" />
+    <Compile Include="..\OcEditor.Windows\Services\WorkspaceRepository.cs" Link="Linked\WorkspaceRepository.cs" />
+    <Compile Include="..\OcEditor.Windows\ViewModels\EditorViewModel.cs" Link="Linked\EditorViewModel.cs" />
+  </ItemGroup>
+
+</Project>

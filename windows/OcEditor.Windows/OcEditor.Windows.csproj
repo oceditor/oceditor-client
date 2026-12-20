@@ -1,0 +1,66 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <RootNamespace>OcEditor.Windows</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!-- 自包含发布：随包携带 .NET 运行时，目标机无需预装 .NET -->
+    <SelfContained>true</SelfContained>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <EnableMsixTooling>false</EnableMsixTooling>
+    <!-- 纯 .NET SDK 环境没有 VS 的 AppxPackage 任务：关闭 MRT/PRI 生成链，
+         界面文案全部直接写在 XAML 里，不依赖 PRI。 -->
+    <EnableCoreMrtTooling>false</EnableCoreMrtTooling>
+    <EnablePriGenTooling>false</EnablePriGenTooling>
+    <AppxGeneratePriEnabled>false</AppxGeneratePriEnabled>
+    <ShouldComputeInputPris>false</ShouldComputeInputPris>
+    <EnableDefaultWindowsAppSdkPRIResourceItems>false</EnableDefaultWindowsAppSdkPRIResourceItems>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <!-- 与 server / webui 保持同一版本；0.3.0 起为破坏性更新 -->
+    <Version>0.3.0</Version>
+    <AssemblyVersion>0.3.0.0</AssemblyVersion>
+    <FileVersion>0.3.0.0</FileVersion>
+    <InformationalVersion>0.3.0</InformationalVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.*" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.*" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\oceditor-core\shared\OcEditor.Protocol\OcEditor.Protocol.csproj" />
+    <ProjectReference Include="..\..\oceditor-core\shared\OcEditor.ModHost\OcEditor.ModHost.csproj" />
+  </ItemGroup>
+
+  <!-- 编辑器前端（TipTap 打包产物 + 宿主页面）随应用输出 -->
+  <ItemGroup>
+    <Content Include="Assets\editor\index.html" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\editor\editor.js" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- 内置 server：开发态直接引用已构建的 C# 服务端；发布态使用 server/ 子目录。 -->
+  <ItemGroup Condition="Exists('..\..\..\packages\oceditor-server\bin\Release\net8.0\oceditor-server.exe')">
+    <None Include="..\..\..\packages\oceditor-server\bin\Release\net8.0\**\*"
+          Link="server\%(RecursiveDir)%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- 纯 .NET SDK 环境缺少 VS 的 PRI MSBuild 任务：构建后用 Windows SDK makepri
+       生成合并了框架主题资源的 resources.pri（self-contained 启动必需）。 -->
+  <Target Name="GenerateResourcesPri" AfterTargets="Build;Publish"
+          Condition="'$(WindowsAppSDKSelfContained)' == 'true'">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\scripts\generate-resources-pri.ps1&quot; -OutputDir &quot;$(TargetDir).&quot;"
+          ContinueOnError="true" />
+  </Target>
+
+</Project>

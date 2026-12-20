@@ -1,0 +1,272 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="OcEditor.Windows.Views.AdminPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+  <Grid Padding="24" RowSpacing="12">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <StackPanel Grid.Row="0" Spacing="8">
+      <TextBlock Text="服务器管理" Style="{StaticResource OcTitle}" />
+      <TextBlock x:Name="IdentityText" Style="{StaticResource OcCaption}" TextWrapping="Wrap" />
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button x:Name="RefreshButton" Content="刷新" Click="OnRefresh" />
+        <ProgressRing x:Name="BusyRing" IsActive="False" Width="16" Height="16" VerticalAlignment="Center" />
+        <TextBlock Text="{Binding ErrorText}" Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                   TextWrapping="Wrap" VerticalAlignment="Center" MaxWidth="640" />
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="4">
+        <ToggleButton x:Name="TabOps" Content="概览/运维" Tag="ops" Click="OnTabClick" />
+        <ToggleButton x:Name="TabUsers" Content="用户" Tag="users" Click="OnTabClick" />
+        <ToggleButton x:Name="TabRoles" Content="角色" Tag="roles" Click="OnTabClick" />
+        <ToggleButton x:Name="TabPermissions" Content="权限" Tag="permissions" Click="OnTabClick" />
+        <ToggleButton x:Name="TabSessions" Content="会话与设备" Tag="sessions" Click="OnTabClick" />
+        <ToggleButton x:Name="TabInvites" Content="邀请码" Tag="invites" Click="OnTabClick" />
+      </StackPanel>
+    </StackPanel>
+
+    <ScrollViewer Grid.Row="1">
+      <StackPanel Spacing="16">
+        <!-- 概览 / 运维 -->
+        <StackPanel x:Name="PanelOps" Spacing="12">
+          <Border Style="{StaticResource OcCard}">
+            <StackPanel Spacing="6">
+              <TextBlock Text="服务器状态" Style="{StaticResource OcSection}" />
+              <TextBlock Text="{Binding StatusSummary}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource OcCard}">
+            <StackPanel Spacing="8">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="备份与还原" Style="{StaticResource OcSection}" />
+                <Button Grid.Column="1" x:Name="NewBackupButton" Content="立即备份" Click="OnCreateBackup" />
+              </Grid>
+              <TextBlock Text="还原前会自动创建 pre-restore 备份；还原会覆盖当前数据库与资产。"
+                         Style="{StaticResource OcCaption}" TextWrapping="Wrap" />
+              <ListView ItemsSource="{Binding Backups}" SelectionMode="None" MaxHeight="280">
+                <ListView.ItemTemplate>
+                  <DataTemplate>
+                    <Grid Padding="0,6" ColumnSpacing="8">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Text="{Binding Detail}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                        <Button Content="还原" Tag="{Binding}" Click="OnRestoreBackup" IsEnabled="{Binding CanRestore}" />
+                        <Button Content="删除" Tag="{Binding}" Click="OnDeleteBackup" IsEnabled="{Binding CanDelete}" />
+                      </StackPanel>
+                    </Grid>
+                  </DataTemplate>
+                </ListView.ItemTemplate>
+              </ListView>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource OcCard}">
+            <StackPanel Spacing="8">
+              <TextBlock Text="数据维护" Style="{StaticResource OcSection}" />
+              <TextBlock Text="检查工程语义问题并修复（修复会修改工程 revision）。"
+                         Style="{StaticResource OcCaption}" TextWrapping="Wrap" />
+              <ComboBox x:Name="ProjectCombo" Header="工程" DisplayMemberPath="Name" MinWidth="280" />
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="MaintenanceReportButton" Content="检查问题" Click="OnMaintenanceReport" />
+                <Button x:Name="MaintenanceSafeButton" Content="安全修复" Click="OnMaintenanceRepairSafe" />
+                <Button x:Name="MaintenanceAllButton" Content="全部修复" Click="OnMaintenanceRepairAll" />
+              </StackPanel>
+              <TextBlock Text="{Binding MaintenanceText}" FontFamily="Consolas" FontSize="12"
+                         TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <!-- 用户 -->
+        <StackPanel x:Name="PanelUsers" Spacing="12">
+          <Border Style="{StaticResource OcCard}">
+            <StackPanel Spacing="8">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="用户" Style="{StaticResource OcSection}" />
+                <Button Grid.Column="1" x:Name="NewUserButton" Content="新建用户" Click="OnCreateUser" />
+              </Grid>
+              <ListView ItemsSource="{Binding Users}" SelectionMode="None">
+                <ListView.ItemTemplate>
+                  <DataTemplate>
+                    <Grid Padding="0,6" ColumnSpacing="8">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Text="{Binding Detail}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                        <Button Content="编辑" Tag="{Binding}" Click="OnEditUser" IsEnabled="{Binding CanEdit}" />
+                        <Button Content="重置密码" Tag="{Binding}" Click="OnResetPassword" IsEnabled="{Binding CanResetPassword}" />
+                        <Button Content="删除" Tag="{Binding}" Click="OnDeleteUser" IsEnabled="{Binding CanDelete}" />
+                      </StackPanel>
+                    </Grid>
+                  </DataTemplate>
+                </ListView.ItemTemplate>
+              </ListView>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <!-- 角色 -->
+        <StackPanel x:Name="PanelRoles" Spacing="12">
+          <Border Style="{StaticResource OcCard}">
+            <StackPanel Spacing="8">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="角色（权限字符）" Style="{StaticResource OcSection}" />
+                <Button Grid.Column="1" x:Name="NewRoleButton" Content="新建角色" Click="OnCreateRole" />
+              </Grid>
+              <ListView ItemsSource="{Binding Roles}" SelectionMode="None">
+                <ListView.ItemTemplate>
+                  <DataTemplate>
+                    <Grid Padding="0,6" ColumnSpacing="8">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0" Spacing="2">
+                        <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Description}" Style="{StaticResource OcCaption}" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                        <Button Content="编辑" Tag="{Binding}" Click="OnEditRole" IsEnabled="{Binding CanEdit}" />
+                        <Button Content="删除" Tag="{Binding}" Click="OnDeleteRole" IsEnabled="{Binding CanDelete}" />
+                      </StackPanel>
+                    </Grid>
+                  </DataTemplate>
+                </ListView.ItemTemplate>
+              </ListView>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <!-- 权限 -->
+        <StackPanel x:Name="PanelPermissions" Spacing="12">
+          <Border Style="{StaticResource OcCard}">
+            <StackPanel Spacing="8">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="权限标识" Style="{StaticResource OcSection}" />
+                <Button Grid.Column="1" x:Name="NewPermissionButton" Content="新增权限" Click="OnCreatePermission" />
+              </Grid>
+              <ListView ItemsSource="{Binding Permissions}" SelectionMode="None">
+                <ListView.ItemTemplate>
+                  <DataTemplate>
+                    <Grid Padding="0,6" ColumnSpacing="8">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Text="{Binding Detail}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                        <Button Content="编辑" Tag="{Binding}" Click="OnEditPermission" IsEnabled="{Binding CanEdit}" />
+                        <Button Content="删除" Tag="{Binding}" Click="OnDeletePermission" IsEnabled="{Binding CanDelete}" />
+                      </StackPanel>
+                    </Grid>
+                  </DataTemplate>
+                </ListView.ItemTemplate>
+              </ListView>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <!-- 会话与设备 -->
+        <StackPanel x:Name="PanelSessions" Spacing="12">
+          <Border Style="{StaticResource OcCard}">
+            <StackPanel Spacing="8">
+              <TextBlock Text="会话与 API 令牌" Style="{StaticResource OcSection}" />
+              <ListView ItemsSource="{Binding Sessions}" SelectionMode="None" MaxHeight="320">
+                <ListView.ItemTemplate>
+                  <DataTemplate>
+                    <Grid Padding="0,6" ColumnSpacing="8">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Text="{Binding Detail}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                      <Button Grid.Column="1" Content="吊销" Tag="{Binding}" Click="OnRevokeSession"
+                              IsEnabled="{Binding CanRevoke}" />
+                    </Grid>
+                  </DataTemplate>
+                </ListView.ItemTemplate>
+              </ListView>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource OcCard}">
+            <StackPanel Spacing="8">
+              <TextBlock Text="设备" Style="{StaticResource OcSection}" />
+              <ListView ItemsSource="{Binding Devices}" SelectionMode="None" MaxHeight="320">
+                <ListView.ItemTemplate>
+                  <DataTemplate>
+                    <Grid Padding="0,6" ColumnSpacing="8">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Text="{Binding Detail}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                      <Button Grid.Column="1" Content="吊销" Tag="{Binding}" Click="OnRevokeDevice"
+                              IsEnabled="{Binding CanRevoke}" />
+                    </Grid>
+                  </DataTemplate>
+                </ListView.ItemTemplate>
+              </ListView>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <!-- 邀请码 -->
+        <StackPanel x:Name="PanelInvites" Spacing="12">
+          <Border Style="{StaticResource OcCard}">
+            <StackPanel Spacing="8">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="邀请码" Style="{StaticResource OcSection}" />
+                <Button Grid.Column="1" x:Name="NewInviteButton" Content="生成邀请码" Click="OnCreateInvite" />
+              </Grid>
+              <ListView ItemsSource="{Binding Invites}" SelectionMode="None">
+                <ListView.ItemTemplate>
+                  <DataTemplate>
+                    <Grid Padding="0,6" ColumnSpacing="8">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Text="{Binding Detail}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                      <Button Grid.Column="1" Content="撤销" Tag="{Binding}" Click="OnRevokeInvite"
+                              IsEnabled="{Binding CanRevoke}" />
+                    </Grid>
+                  </DataTemplate>
+                </ListView.ItemTemplate>
+              </ListView>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</Page>
