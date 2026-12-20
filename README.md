@@ -29,55 +29,62 @@ OCEditor 是面向世界设定、角色、地图、时间线和长篇文档创�
 
 ## 安装
 
-本仓库提供的是源码。Windows 与 Android 客户端需要分别构建；`workspace/` 是供宿主集成的私有工作区包，不是独立的网页应用。
+本仓库提供的是源码，前端编译所需的共享 C# 项目已内置于仓库，无需额外检出其他仓库。Windows 与 Android 客户端需要分别构建；`workspace/` 是供宿主集成的私有工作区包，不是独立的网页应用。
 
 ### 准备源码
 
-建议把三个仓库放在同一个父目录中：
+```powershell
+git clone https://github.com/oceditor/oceditor-client.git
+cd .\oceditor-client
+```
+
+Windows 客户端可以直接连接远程服务；如果需要内置服务端，另行克隆 `oceditor-server` 到相邻目录即可（也可以直接下载 Release 中已内置 server 的 Windows 压缩包）：
 
 ```powershell
-git clone https://github.com/oceditor/oceditor-core.git
+cd ..
 git clone https://github.com/oceditor/oceditor-server.git
-git clone https://github.com/oceditor/oceditor-client.git
 ```
 
 ### Windows 桌面端
 
 需要 Windows 10 版本 2004（内部版本 19041）或更高版本、x64 架构和 .NET 8 SDK 或可构建 `net8.0` 的更高版本 SDK。
 
-当前 Windows 工程通过 `..\..\oceditor-core` 引用协议库。直接在独立仓库中构建时，需要先在客户端根目录为相邻的 `oceditor-core` 建立本地目录联接：
+协议库与模组宿主已内置于 `windows\shared\`，直接执行一键构建脚本即可（输出到 `windows\dist\client-win-x64\`）：
 
 ```powershell
-cd .\oceditor-client
-New-Item -ItemType Junction -Path .\oceditor-core -Target ..\oceditor-core
-dotnet restore .\windows\OcEditor.Windows\OcEditor.Windows.csproj -p:Platform=x64
-dotnet build .\windows\OcEditor.Windows\OcEditor.Windows.csproj -c Release -p:Platform=x64
+.\windows\build-windows.ps1
 ```
 
-`oceditor-core` 联接仅用于本地解析项目引用，不应提交。Windows 客户端可以连接已经运行的远程服务；若要使用内置服务，请先在同一父目录中构建服务端：
+如果同级目录存在 `oceditor-server` 仓库，脚本会自动构建并打包内置 server；也可以用 `-ServerDir` 指定已发布的 `oceditor-server.exe` 所在目录：
 
 ```powershell
-cd ..
-dotnet build .\oceditor-server\OcEditor.Server.csproj -c Release
-$env:OCEDITOR_SERVER_PATH = (Resolve-Path .\oceditor-server\bin\Release\net8.0\oceditor-server.exe).Path
-dotnet run --project .\oceditor-client\windows\OcEditor.Windows\OcEditor.Windows.csproj -c Release -p:Platform=x64
+.\windows\build-windows.ps1 -ServerDir ..\oceditor-server\dist\server
 ```
 
-也可以把 `oceditor-server.exe` 及其依赖放到桌面客户端输出目录的 `server/` 子目录，或用 `OCEDITOR_SERVER_PATH` 指定可执行文件位置。
+没有内置 server 时，客户端仍可连接远程服务；运行时可设置 `OCEDITOR_SERVER_PATH` 指定 `oceditor-server.exe`，或把 server 文件放入应用目录的 `server/` 子目录。
 
 ### Android 客户端
 
-需要 Android SDK Platform 35、JDK 17，以及 Gradle 8.9 或与 Android Gradle Plugin 8.7.3 兼容的版本。仓库当前没有提交 Gradle Wrapper，因此需使用本机已安装的 Gradle，或自行生成 Wrapper：
+需要 Android SDK Platform 35 与 JDK 17。仓库已包含 Gradle Wrapper，无需本机安装 Gradle：
 
 ```powershell
 $env:ANDROID_HOME = "C:\Users\<你的用户名>\AppData\Local\Android\Sdk"
-cd .\oceditor-client\android
-gradle :app:assembleDebug
+cd .\android
+.\gradlew.bat :app:assembleDebug
 ```
 
-调试 APK 会生成在 `android\app\build\outputs\apk\debug\`。也可以先执行 `gradle wrapper --gradle-version 8.9`，后续改用 `.\gradlew.bat :app:assembleDebug`。
+调试 APK 会生成在 `android\app\build\outputs\apk\debug\app-debug.apk`。首次执行 Wrapper 会自动下载 Gradle 8.10.2。
 
 Android 端运行在设备上，不会启动 C# 服务；首次使用时请填写可访问的服务地址，并选择账号、邀请码等登录方式。
+
+### GitHub Actions 与发布
+
+- 推送到 `main` 或提交 PR：自动编译 Windows 客户端与 Android debug APK，并上传构建产物（artifact）供下载；
+- 推送 `client-v*` 标签（例如 `client-v0.3.0`）：自动编译并发布 Release，包含：
+  - Windows x64 自包含压缩包（已内置 `oceditor-server.exe`，解压即可运行）；
+  - Android debug APK（仓库不含签名密钥，因此只发布 debug 版本）；
+  - 对应的 `.sha256` 校验文件。
+- 客户端发布时优先使用同版本的 `server-v<版本>` 标签构建内置 server，找不到则使用服务端 `main` 分支。
 
 ### 共享 workspace
 
@@ -95,17 +102,17 @@ pnpm --filter @oceditor/workspace test
 
 ## 常见问题
 
-### 为什么 Android 仓库里没有 `gradlew`？
+### 为什么 Android 构建不需要本机安装 Gradle？
 
-当前源码导入中没有包含 Gradle Wrapper。可以先用兼容版本的 Gradle 构建，或执行 `gradle wrapper --gradle-version 8.9` 生成 Wrapper。Android Gradle Plugin 为 8.7.3，Kotlin 为 2.0.21，源码与目标字节码均使用 JDK 17。
+仓库已包含 Gradle Wrapper（`android\gradlew`、`android\gradlew.bat` 与 `gradle\wrapper\`），会固定使用 Gradle 8.10.2。Android Gradle Plugin 为 8.7.3，Kotlin 为 2.0.21，源码与目标字节码均使用 JDK 17。首次执行会自动下载 Gradle 发行包。
 
 ### Windows 构建提示找不到 `OcEditor.Protocol.csproj` 或 `OcEditor.ModHost.csproj`？
 
-这两个项目位于 `oceditor-core/shared/`。独立克隆客户端后，请按上面的 Windows 步骤建立 `oceditor-client/oceditor-core` 目录联接。若使用目录联接，构建前要确认目标已通过 `git clone` 检出，且构建后不要把该链接加入提交。
+这两个项目已内置于 `windows\shared\`，直接执行 `.\windows\build-windows.ps1` 即可，不需要额外检出 `oceditor-core` 或建立目录联接。
 
 ### Windows 客户端启动后一直显示服务端未就绪？
 
-桌面端需要找到与当前协议版本匹配的 `oceditor-server`。优先确认 `OCEDITOR_SERVER_PATH` 指向实际生成的 `oceditor-server.exe`，并确认该服务端与相同的 `oceditor-core` 源码一起构建。服务端首次启动会在控制台打印一次性管理员密码；不要关闭控制台或错过该信息。
+从 Release 下载的 Windows 压缩包已内置 `oceditor-server.exe`（位于应用目录的 `server\` 子目录）。如果自行编译且未打包内置 server，请确认 `OCEDITOR_SERVER_PATH` 指向实际生成的 `oceditor-server.exe`，或把 server 文件放入应用目录的 `server\` 子目录。服务端首次启动会在控制台打印一次性管理员密码；不要关闭控制台或错过该信息。
 
 ### 可以单独运行 `workspace` 吗？
 

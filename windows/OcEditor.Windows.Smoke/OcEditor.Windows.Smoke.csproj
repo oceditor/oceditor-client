@@ -11,8 +11,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\oceditor-core\shared\OcEditor.Protocol\OcEditor.Protocol.csproj" />
-    <ProjectReference Include="..\..\oceditor-core\shared\OcEditor.ModHost\OcEditor.ModHost.csproj" />
+    <ProjectReference Include="..\shared\OcEditor.Protocol\OcEditor.Protocol.csproj" />
+    <ProjectReference Include="..\shared\OcEditor.ModHost\OcEditor.ModHost.csproj" />
   </ItemGroup>
 
   <!-- 复用 WinUI 宿主的纯逻辑服务（不含任何 Microsoft.UI.Xaml 依赖） -->

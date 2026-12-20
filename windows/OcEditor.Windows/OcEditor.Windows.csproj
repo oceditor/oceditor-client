@@ -38,8 +38,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\oceditor-core\shared\OcEditor.Protocol\OcEditor.Protocol.csproj" />
-    <ProjectReference Include="..\..\oceditor-core\shared\OcEditor.ModHost\OcEditor.ModHost.csproj" />
+    <ProjectReference Include="..\shared\OcEditor.Protocol\OcEditor.Protocol.csproj" />
+    <ProjectReference Include="..\shared\OcEditor.ModHost\OcEditor.ModHost.csproj" />
   </ItemGroup>
 
   <!-- 编辑器前端（TipTap 打包产物 + 宿主页面）随应用输出 -->
@@ -48,9 +48,14 @@
     <Content Include="Assets\editor\editor.js" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
-  <!-- 内置 server：开发态直接引用已构建的 C# 服务端；发布态使用 server/ 子目录。 -->
-  <ItemGroup Condition="Exists('..\..\..\packages\oceditor-server\bin\Release\net8.0\oceditor-server.exe')">
-    <None Include="..\..\..\packages\oceditor-server\bin\Release\net8.0\**\*"
+  <!-- 内置 server：优先使用显式传入的 OcEditorServerDir；否则探测工作区或相邻仓库的已构建服务端。
+       发布态最终输出到应用目录下的 server/ 子目录。 -->
+  <PropertyGroup>
+    <OcEditorServerDir Condition="'$(OcEditorServerDir)' == '' and Exists('..\..\..\packages\oceditor-server\bin\Release\net8.0\oceditor-server.exe')">..\..\..\packages\oceditor-server\bin\Release\net8.0</OcEditorServerDir>
+    <OcEditorServerDir Condition="'$(OcEditorServerDir)' == '' and Exists('..\..\..\oceditor-server\bin\Release\net8.0\oceditor-server.exe')">..\..\..\oceditor-server\bin\Release\net8.0</OcEditorServerDir>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(OcEditorServerDir)' != ''">
+    <None Include="$(OcEditorServerDir)\**\*"
           Link="server\%(RecursiveDir)%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
