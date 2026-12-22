@@ -1,0 +1,173 @@
+name: Client Alpha
+
+on:
+  push:
+    branches: [alpha]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: client-alpha
+  cancel-in-progress: true
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Resolve alpha version
+        id: meta
+        shell: pwsh
+        run: |
+          $match = Select-String -Path .\windows\OcEditor.Windows\OcEditor.Windows.csproj -Pattern "<Version>([^<]+)</Version>" | Select-Object -First 1
+          if (-not $match) { throw "无法确定客户端版本号" }
+          $version = "$($match.Matches[0].Groups[1].Value.Trim())-alpha"
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Write-Host "version=$version"
+
+      - name: Clone oceditor-server alpha
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch alpha --single-branch https://github.com/oceditor/oceditor-server.git server-src
+          if ($LASTEXITCODE -ne 0) { throw "克隆 oceditor-server alpha 分支失败" }
+
+      - name: Build bundled server
+        shell: pwsh
+        run: |
+          dotnet publish .\server-src\OcEditor.Server.csproj -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -p:DebugType=None `
+            -p:DebugSymbols=false `
+            -o .\server-publish
+          if ($LASTEXITCODE -ne 0) { throw "构建内置 server 失败" }
+
+      - name: Build Windows client
+        shell: pwsh
+        run: |
+          .\windows\build-windows.ps1 -ServerDir "${{ github.workspace }}\server-publish" -OutputDir "${{ github.workspace }}\dist\client-win-x64"
+
+      - name: Package Windows client
+        shell: pwsh
+        run: |
+          $version = "${{ steps.meta.outputs.version }}"
+          New-Item -ItemType Directory -Path dist -Force | Out-Null
+          $zip = "dist/oceditor-client-$version-win-x64.zip"
+          Compress-Archive -Path dist/client-win-x64/* -DestinationPath $zip -Force
+          $hash = (Get-FileHash -Path $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $(Split-Path -Leaf $zip)" | Set-Content -Path "$zip.sha256" -Encoding Ascii
+          Write-Host "Created $zip ($hash)"
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: oceditor-client-alpha-windows
+          path: |
+            dist/*win-x64.zip
+            dist/*win-x64.zip.sha256
+
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve alpha version
+        id: meta
+        shell: bash
+        run: |
+          VERSION=$(grep -oP '(?<=<Version>)[^<]+' windows/OcEditor.Windows/OcEditor.Windows.csproj | head -n 1)
+          if [ -z "$VERSION" ]; then
+            echo "无法确定客户端版本号" >&2
+            exit 1
+          fi
+          VERSION="${VERSION}-alpha"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build Android debug APK
+        working-directory: android
+        shell: bash
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug
+
+      - name: Package Android APK
+        shell: bash
+        run: |
+          VERSION="${{ steps.meta.outputs.version }}"
+          mkdir -p dist
+          APK="dist/oceditor-client-$VERSION-android-debug.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$APK"
+          (cd dist && sha256sum "$(basename "$APK")" > "$(basename "$APK").sha256")
+          ls -l dist
+
+      - name: Upload Android artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: oceditor-client-alpha-android
+          path: |
+            dist/*.apk
+            dist/*.apk.sha256
+
+  release:
+    needs: [build-windows, build-android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: dist
+
+      - name: Generate release notes
+        run: node scripts/changelog.mjs --channel alpha --output release-notes.md
+
+      - name: Update rolling alpha tag
+        run: |
+          git tag -f alpha
+          git push --force origin refs/tags/alpha
+
+      - name: Publish alpha prerelease
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: alpha
+          name: OCEditor Client Alpha
+          body_path: release-notes.md
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/*.zip
+            dist/*.apk
+            dist/*.sha256

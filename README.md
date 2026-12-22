@@ -80,11 +80,13 @@ Android 端运行在设备上，不会启动 C# 服务；首次使用时请填�
 ### GitHub Actions 与发布
 
 - 推送到 `main` 或提交 PR：自动编译 Windows 客户端与 Android debug APK，并上传构建产物（artifact）供下载；
-- 推送 `client-v*` 标签（例如 `client-v0.3.1`）：自动编译并发布 Release，包含：
+- 推送 `client-v*` 标签（例如 `client-v0.3.1`）：自动编译并发布稳定版 Release，包含：
   - Windows x64 自包含压缩包（已内置 `oceditor-server.exe`，解压即可运行）；
   - Android debug APK（仓库不含签名密钥，因此只发布 debug 版本）；
   - 对应的 `.sha256` 校验文件。
 - 客户端发布时优先使用同版本的 `server-v<版本>` 标签构建内置 server，找不到则使用服务端 `main` 分支。
+- `alpha` 分支是独立预发布通道：每次推送到 `alpha` 会触发 `.github/workflows/client-alpha.yml`，构建 `0.3.1-alpha` 形式的 Windows 压缩包与 Android debug APK（内置 server 来自 `oceditor-server` 的 `alpha` 分支），强制覆盖滚动 tag `alpha` 并更新对应的 prerelease 资产。
+- 稳定版与 Alpha 的 Release 正文由 `scripts/changelog.mjs` 生成：脚本优先读取 `CHANGELOG.md` 中对应 tag 的版本段，缺少时按提交自动分组生成。发布稳定版前可执行 `node scripts/changelog.mjs --tag client-v0.3.2 --write`，按需人工润色后提交，再打稳定 tag。
 
 ### 共享 workspace
 
