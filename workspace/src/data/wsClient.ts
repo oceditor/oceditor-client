@@ -405,7 +405,7 @@ export function createV1RpcClient(options: RpcClientOptions): RpcClient {
               v: 1,
               type: 'hello',
               // v1 没有账号体系与挑战应答，不带任何凭据；服务端已移除回环免鉴权，v1 将无法完成登录
-              client: { name: 'oceditor-webui', version: '0.2.0' }
+              client: { name: 'oceditor-webui', version: '0.3.1' }
             })
           )
         } catch (error) {

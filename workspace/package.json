@@ -1,6 +1,6 @@
 {
   "name": "@oceditor/workspace",
-  "version": "0.2.0",
+  "version": "0.3.1",
   "private": true,
   "type": "module",
   "description": "OCEditor 工作台功能实现（页面、组件、store 与数据访问），由浏览器与桌面宿主共同复用",

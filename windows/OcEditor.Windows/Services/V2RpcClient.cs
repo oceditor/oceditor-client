@@ -136,7 +136,7 @@ public sealed class V2RpcClient : IAsyncDisposable
             ["platform"] = "windows",
             ["heartbeatSec"] = 20L,
             ["clientName"] = "oceditor-winui",
-            ["clientVersion"] = "0.3.0",
+            ["clientVersion"] = "0.3.1",
             ["authModes"] = new List<object?> { "pbkdf2-sha256" }
         };
 
@@ -195,7 +195,7 @@ public sealed class V2RpcClient : IAsyncDisposable
                 ["deviceName"] = Environment.MachineName,
                 ["platform"] = "windows",
                 ["clientName"] = "oceditor-winui",
-                ["clientVersion"] = "0.3.0"
+                ["clientVersion"] = "0.3.1"
             });
             // 会话令牌只保存在内存，不落盘；断开即丢弃
             _sessionToken = Oc.Str(loginResult, "sessionToken");

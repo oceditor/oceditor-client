@@ -80,7 +80,7 @@ Android 端运行在设备上，不会启动 C# 服务；首次使用时请填�
 ### GitHub Actions 与发布
 
 - 推送到 `main` 或提交 PR：自动编译 Windows 客户端与 Android debug APK，并上传构建产物（artifact）供下载；
-- 推送 `client-v*` 标签（例如 `client-v0.3.0`）：自动编译并发布 Release，包含：
+- 推送 `client-v*` 标签（例如 `client-v0.3.1`）：自动编译并发布 Release，包含：
   - Windows x64 自包含压缩包（已内置 `oceditor-server.exe`，解压即可运行）；
   - Android debug APK（仓库不含签名密钥，因此只发布 debug 版本）；
   - 对应的 `.sha256` 校验文件。

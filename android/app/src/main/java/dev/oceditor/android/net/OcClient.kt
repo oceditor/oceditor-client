@@ -108,7 +108,7 @@ class OcRpcException(
 class OcClient(
     private val scope: CoroutineScope,
     private val clientName: String = "oceditor-android",
-    private val clientVersion: String = "0.3.0",
+    private val clientVersion: String = "0.3.1",
     private val trustStore: CertificateTrustStore = CertificateTrustStore(),
     private val sessionTokens: SessionTokenStore = MemorySessionTokenStore()
 ) {
