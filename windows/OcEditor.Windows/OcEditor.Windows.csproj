@@ -68,4 +68,12 @@
           ContinueOnError="true" />
   </Target>
 
+  <!-- 把 resources.pri 纳入发布输出与单文件自解压包，避免发布态启动时缺少资源图。 -->
+  <Target Name="IncludeResourcesPriInPublish" AfterTargets="ComputeResolvedFilesToPublishList"
+          Condition="'$(WindowsAppSDKSelfContained)' == 'true' and Exists('$(TargetDir)resources.pri')">
+    <ItemGroup>
+      <ResolvedFileToPublish Include="$(TargetDir)resources.pri" RelativePath="resources.pri" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
 </Project>

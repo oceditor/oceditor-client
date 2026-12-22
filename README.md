@@ -12,9 +12,8 @@ OCEditor 的多端客户端源码仓库，提供 Windows 桌面端、Android 原
 
 ### Windows 桌面端
 
-1. 打开 [Releases](https://github.com/oceditor/oceditor-client/releases)，下载 `oceditor-client-<版本>-win-x64.zip`（已内置 `oceditor-server.exe`）。
-2. 解压后直接运行，无需另外安装服务端；压缩包同时提供 `.sha256` 校验文件。
-3. 系统要求：Windows 10 版本 2004（内部版本 19041）或更高版本、x64 架构。
+1. 打开 [Releases](https://github.com/oceditor/oceditor-client/releases)，下载 `oceditor-client-<版本>-win-x64.exe` 安装包（已内置服务端），按向导安装即可；也可以下载单文件便携版 `oceditor-client-<版本>-win-x64-portable.exe` 直接运行，无需安装。两者均提供对应的 `.sha256` 校验文件。
+2. 系统要求：Windows 10 版本 2004（内部版本 19041）或更高版本、x64 架构。
 
 首次启动内置服务端时，空数据目录会创建管理员，并在控制台打印一次性管理员密码和本机引导码。密码只显示一次，请立即保存，且不要关闭该控制台。
 
@@ -59,6 +58,8 @@ git clone https://github.com/oceditor/oceditor-server.git
 .\windows\build-windows.ps1 -ServerDir ..\oceditor-server\dist\server
 ```
 
+需要 Windows 安装包（Inno Setup 6）时执行 `.\windows\installer\build-installer.ps1`，产物为 `dist\installer\oceditor-client-<版本>-win-x64.exe`；需要单文件便携版时执行 `.\windows\build-portable.ps1`，产物为 `dist\oceditor-client-<版本>-win-x64-portable.exe`；两者都可以通过 `-ServerDir` 指定内置服务端目录，并会生成对应的 `.sha256` 文件。
+
 没有内置服务端时，客户端仍可连接远程服务；运行时可设置 `OCEDITOR_SERVER_PATH` 指向 `oceditor-server.exe`，或把服务端文件放入应用目录的 `server/` 子目录。
 
 ### Android 客户端
@@ -89,7 +90,7 @@ pnpm --filter @oceditor/workspace test
 
 ### Windows 客户端启动后一直显示“服务端未就绪”？
 
-从 Releases 下载的压缩包已内置 `oceditor-server.exe`（位于应用目录的 `server/` 子目录）。如果自行编译但没有打包内置服务端，请确认 `OCEDITOR_SERVER_PATH` 指向实际生成的 `oceditor-server.exe`，或把服务端文件放入应用目录的 `server/` 子目录。同时确认没有关闭首次启动时打印一次性管理员密码的控制台。
+从 Releases 下载的安装包或便携版已内置 `oceditor-server.exe`（位于应用目录的 `server/` 子目录）。如果自行编译但没有打包内置服务端，请确认 `OCEDITOR_SERVER_PATH` 指向实际生成的 `oceditor-server.exe`，或把服务端文件放入应用目录的 `server/` 子目录。同时确认没有关闭首次启动时打印一次性管理员密码的控制台。
 
 ### 为什么填写共享 Token 无法连接？
 
@@ -148,10 +149,10 @@ pnpm --filter @oceditor/workspace test
 ## 开发与发布
 
 - 推送到 `main` 或提交 PR：自动编译 Windows 客户端与 Android debug APK，并上传构建产物（artifact）。
-- 推送 `client-v*` 标签（如 `client-v0.3.1`）：发布稳定版 Release，包含 Windows x64 自包含压缩包（内置 `oceditor-server.exe`）、Android debug APK 及对应的 `.sha256` 文件。
-- 客户端发布时优先使用同版本的 `server-v<版本>` 标签构建内置服务端，找不到则使用服务端 `main` 分支。
-- `alpha` 分支是独立预发布通道：每次推送会触发 `.github/workflows/client-alpha.yml`，构建 `0.3.1-alpha` 形式的 Windows 压缩包与 Android debug APK（内置服务端来自 `oceditor-server` 的 `alpha` 分支），并更新滚动 tag `alpha` 对应的 prerelease。
-- 稳定版与 Alpha 的 Release 正文由 `scripts/changelog.mjs` 生成：优先读取 `CHANGELOG.md` 中对应 tag 的版本段，缺少时按提交自动分组生成。发布稳定版前可执行 `node .\scripts\changelog.mjs --tag client-v0.3.2 --write`，按需人工润色后提交，再打稳定 tag。
+- 推送 `client-<版本>` 标签（如 `client-0.3.1`）：发布稳定版 Release，包含 Windows x64 安装包、单文件便携版、Android debug APK 及对应的 `.sha256` 文件（Windows 产物均已内置服务端）。
+- 客户端发布时优先使用同版本的 `server-<版本>` 标签构建内置服务端（兼容历史 `server-v<版本>` 标签），找不到则使用服务端 `main` 分支。
+- `alpha` 分支是独立预发布通道：每次推送会触发 `.github/workflows/client-alpha.yml`，构建 `0.3.1-alpha` 形式的 Windows 安装包、单文件便携版与 Android debug APK（内置服务端来自 `oceditor-server` 的 `alpha` 分支），并更新滚动 tag `alpha` 对应的 prerelease。
+- 稳定版与 Alpha 的 Release 正文由 `scripts/changelog.mjs` 生成：优先读取 `CHANGELOG.md` 中对应 tag 的版本段，缺少时按提交自动分组生成。发布稳定版前可执行 `node .\scripts\changelog.mjs --tag client-0.3.2 --write`，按需人工润色后提交，再打稳定 tag。
 
 ## 相关仓库
 

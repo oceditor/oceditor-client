@@ -2,7 +2,7 @@
 
 本文件记录面向用户的版本更新，由 `scripts/changelog.mjs` 生成，发布前可人工润色。
 
-<!-- changelog:client-v0.3.1:start -->
+<!-- changelog:0.3.1:start -->
 ## 0.3.1
 
 ### 问题修复
@@ -15,4 +15,4 @@
 ### 工程与维护
 - 内置共享协议项目并添加客户端发布工作流
 - 导入 WinUI、Android 与共享 workspace 客户端源码
-<!-- changelog:client-v0.3.1:end -->
+<!-- changelog:0.3.1:end -->

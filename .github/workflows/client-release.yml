@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     tags:
-      - "client-v*"
+      - "client-[0-9]*"
   pull_request:
   workflow_dispatch:
 
@@ -31,16 +31,17 @@ jobs:
         run: |
           $version = ""
           if ($env:GITHUB_REF_TYPE -eq "tag") {
-            $version = $env:GITHUB_REF_NAME -replace "^client-v", ""
+            $version = $env:GITHUB_REF_NAME -replace "^client-v?", ""
           } else {
             $match = Select-String -Path .\windows\OcEditor.Windows\OcEditor.Windows.csproj -Pattern "<Version>([^<]+)</Version>" | Select-Object -First 1
             if ($match) { $version = $match.Matches[0].Groups[1].Value.Trim() }
           }
           if (-not $version) { throw "无法确定客户端版本号" }
           $serverRef = "main"
-          $serverTag = "server-v$version"
-          git ls-remote --exit-code --tags https://github.com/oceditor/oceditor-server.git "refs/tags/$serverTag" *> $null
-          if ($LASTEXITCODE -eq 0) { $serverRef = $serverTag }
+          foreach ($serverTag in @("server-$version", "server-v$version")) {
+            git ls-remote --exit-code --tags https://github.com/oceditor/oceditor-server.git "refs/tags/$serverTag" *> $null
+            if ($LASTEXITCODE -eq 0) { $serverRef = $serverTag; break }
+          }
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
           "server_ref=$serverRef" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
           Write-Host "version=$version server_ref=$serverRef"
@@ -55,37 +56,33 @@ jobs:
         shell: pwsh
         run: |
           dotnet publish .\server-src\OcEditor.Server.csproj -c Release -r win-x64 --self-contained true `
-            -p:PublishSingleFile=true `
-            -p:IncludeNativeLibrariesForSelfExtract=true `
-            -p:EnableCompressionInSingleFile=true `
             -p:DebugType=None `
             -p:DebugSymbols=false `
             -o .\server-publish
           if ($LASTEXITCODE -ne 0) { throw "构建内置 server 失败" }
 
-      - name: Build Windows client
-        shell: pwsh
-        run: |
-          .\windows\build-windows.ps1 -ServerDir "${{ github.workspace }}\server-publish" -OutputDir "${{ github.workspace }}\dist\client-win-x64"
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
 
-      - name: Package Windows client
+      - name: Build Windows installer
         shell: pwsh
         run: |
-          $version = "${{ steps.meta.outputs.version }}"
-          New-Item -ItemType Directory -Path dist -Force | Out-Null
-          $zip = "dist/oceditor-client-$version-win-x64.zip"
-          Compress-Archive -Path dist/client-win-x64/* -DestinationPath $zip -Force
-          $hash = (Get-FileHash -Path $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $(Split-Path -Leaf $zip)" | Set-Content -Path "$zip.sha256" -Encoding Ascii
-          Write-Host "Created $zip ($hash)"
+          .\windows\installer\build-installer.ps1 -Version "${{ steps.meta.outputs.version }}" -ServerDir "${{ github.workspace }}\server-publish"
+
+      - name: Build Windows portable
+        shell: pwsh
+        run: |
+          .\windows\build-portable.ps1 -Version "${{ steps.meta.outputs.version }}" -ServerDir "${{ github.workspace }}\server-publish"
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
           name: oceditor-client-windows
           path: |
-            dist/*win-x64.zip
-            dist/*win-x64.zip.sha256
+            dist/installer/*win-x64.exe
+            dist/installer/*win-x64.exe.sha256
+            dist/*portable.exe
+            dist/*portable.exe.sha256
 
   build-android:
     runs-on: ubuntu-latest
@@ -101,7 +98,8 @@ jobs:
         run: |
           VERSION=""
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
-            VERSION="${GITHUB_REF_NAME#client-v}"
+            VERSION="${GITHUB_REF_NAME#client-}"
+            VERSION="${VERSION#v}"
           fi
           if [ -z "$VERSION" ]; then
             VERSION=$(grep -oP '(?<=<Version>)[^<]+' windows/OcEditor.Windows/OcEditor.Windows.csproj | head -n 1)
@@ -157,7 +155,7 @@ jobs:
             dist/*.apk.sha256
 
   release:
-    if: startsWith(github.ref, 'refs/tags/client-v')
+    if: startsWith(github.ref, 'refs/tags/client-')
     needs: [build-windows, build-android]
     runs-on: ubuntu-latest
     steps:
@@ -183,6 +181,9 @@ jobs:
           body_path: release-notes.md
           fail_on_unmatched_files: true
           files: |
-            dist/*.zip
+            dist/installer/*.exe
+            dist/installer/*.sha256
+            dist/*portable.exe
+            dist/*portable.exe.sha256
             dist/*.apk
-            dist/*.sha256
+            dist/*.apk.sha256

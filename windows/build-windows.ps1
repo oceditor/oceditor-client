@@ -26,9 +26,6 @@ if ([string]::IsNullOrWhiteSpace($ServerDir)) {
         if (Test-Path $serverOut) { Remove-Item $serverOut -Recurse -Force }
         Write-Host "Publishing bundled server from $serverProject"
         dotnet publish $serverProject -c $Configuration -r win-x64 --self-contained true `
-            -p:PublishSingleFile=true `
-            -p:IncludeNativeLibrariesForSelfExtract=true `
-            -p:EnableCompressionInSingleFile=true `
             -p:DebugType=None `
             -p:DebugSymbols=false `
             -o $serverOut

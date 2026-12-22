@@ -42,37 +42,33 @@ jobs:
         shell: pwsh
         run: |
           dotnet publish .\server-src\OcEditor.Server.csproj -c Release -r win-x64 --self-contained true `
-            -p:PublishSingleFile=true `
-            -p:IncludeNativeLibrariesForSelfExtract=true `
-            -p:EnableCompressionInSingleFile=true `
             -p:DebugType=None `
             -p:DebugSymbols=false `
             -o .\server-publish
           if ($LASTEXITCODE -ne 0) { throw "构建内置 server 失败" }
 
-      - name: Build Windows client
-        shell: pwsh
-        run: |
-          .\windows\build-windows.ps1 -ServerDir "${{ github.workspace }}\server-publish" -OutputDir "${{ github.workspace }}\dist\client-win-x64"
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
 
-      - name: Package Windows client
+      - name: Build Windows installer
         shell: pwsh
         run: |
-          $version = "${{ steps.meta.outputs.version }}"
-          New-Item -ItemType Directory -Path dist -Force | Out-Null
-          $zip = "dist/oceditor-client-$version-win-x64.zip"
-          Compress-Archive -Path dist/client-win-x64/* -DestinationPath $zip -Force
-          $hash = (Get-FileHash -Path $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $(Split-Path -Leaf $zip)" | Set-Content -Path "$zip.sha256" -Encoding Ascii
-          Write-Host "Created $zip ($hash)"
+          .\windows\installer\build-installer.ps1 -Version "${{ steps.meta.outputs.version }}" -ServerDir "${{ github.workspace }}\server-publish"
+
+      - name: Build Windows portable
+        shell: pwsh
+        run: |
+          .\windows\build-portable.ps1 -Version "${{ steps.meta.outputs.version }}" -ServerDir "${{ github.workspace }}\server-publish"
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
           name: oceditor-client-alpha-windows
           path: |
-            dist/*win-x64.zip
-            dist/*win-x64.zip.sha256
+            dist/installer/*win-x64.exe
+            dist/installer/*win-x64.exe.sha256
+            dist/*portable.exe
+            dist/*portable.exe.sha256
 
   build-android:
     runs-on: ubuntu-latest
@@ -174,6 +170,9 @@ jobs:
           overwrite_files: true
           fail_on_unmatched_files: true
           files: |
-            dist/*.zip
+            dist/installer/*.exe
+            dist/installer/*.sha256
+            dist/*portable.exe
+            dist/*portable.exe.sha256
             dist/*.apk
-            dist/*.sha256
+            dist/*.apk.sha256
