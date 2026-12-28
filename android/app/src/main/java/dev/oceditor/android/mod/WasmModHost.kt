@@ -7,6 +7,7 @@ import com.dylibso.chicory.runtime.WasmFunctionHandle
 import com.dylibso.chicory.wasm.Parser
 import com.dylibso.chicory.wasm.types.FunctionType
 import com.dylibso.chicory.wasm.types.ValType
+import dev.oceditor.android.log.AppLog
 import dev.oceditor.android.protocol.ModAbiConstants
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -29,7 +30,9 @@ class ModHostOptions(
     val granted: Set<Int>,
     val handlers: Map<Int, (ByteArray) -> ModCallResult> = emptyMap(),
     val onLog: ((Int, ByteArray) -> Unit)? = null,
-    val onEmit: ((ByteArray, ByteArray) -> Unit)? = null
+    val onEmit: ((ByteArray, ByteArray) -> Unit)? = null,
+    /** 模组 id，仅用于统一日志前缀 [modId]。 */
+    val modId: String = ""
 )
 
 /**
@@ -166,8 +169,11 @@ class WasmModHost private constructor(
                         FunctionType.of(arrayOf(i32, i32, i32), arrayOf(i32))
                     ) { instance, args ->
                         val message = instance.memory().readBytes(args[1].toInt(), args[2].toInt())
-                        host!!.logs.add(ModLogEntry(args[0].toInt(), message))
-                        host!!.options.onLog?.invoke(args[0].toInt(), message)
+                        val level = args[0].toInt()
+                        host!!.logs.add(ModLogEntry(level, message))
+                        host!!.options.onLog?.invoke(level, message)
+                        val modId = host!!.options.modId.ifBlank { "?" }
+                        AppLog.write(AppLog.Level.entries[level.coerceIn(0, 3)], "mod", "[$modId] ${String(message, Charsets.UTF_8)}")
                         longArrayOf(0)
                     },
                     hostFunction(
@@ -183,6 +189,8 @@ class WasmModHost private constructor(
                         val payload = memory.readBytes(args[2].toInt(), args[3].toInt())
                         host!!.emits.add(ModEmitEntry(topic, payload))
                         host!!.options.onEmit?.invoke(topic, payload)
+                        val modId = host!!.options.modId.ifBlank { "?" }
+                        AppLog.debug("mod", "[$modId] emit ${String(topic, Charsets.UTF_8)} (${payload.size}B)")
                         longArrayOf(0)
                     },
                     hostFunction(

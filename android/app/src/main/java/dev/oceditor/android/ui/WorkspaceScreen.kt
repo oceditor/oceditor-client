@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.oceditor.android.data.LoginMethod
 import dev.oceditor.android.data.WorkspaceRepository
+import dev.oceditor.android.log.AppLog
 import dev.oceditor.android.mod.InstalledMod
 import dev.oceditor.android.mod.ModTab as DeclarativeTab
 import dev.oceditor.android.net.OcPhase
@@ -74,6 +75,10 @@ fun WorkspaceScreen(viewModel: WorkspaceViewModel) {
             snackbar.showSnackbar(it)
             viewModel.dismissMessage()
         }
+    }
+    if (state.logsOpen) {
+        LogsScreen(viewModel, state)
+        return
     }
     if (state.adminOpen) {
         AdminScreen(viewModel, state)
@@ -729,6 +734,42 @@ private fun SettingsScreen(state: WorkspaceUiState, viewModel: WorkspaceViewMode
                     for (mod in state.mods) {
                         HorizontalDivider()
                         ModRow(mod, viewModel)
+                    }
+                }
+            }
+        }
+        item {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("诊断与日志", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "当前级别：${state.logLevel.key} · 本机 2000 条内存缓冲，不落盘",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("调试模式", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "开启后本机最低级别切换为 debug；服务端级别由服务端 config.yml 的 log-level 决定",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = state.logLevel == AppLog.Level.DEBUG,
+                            onCheckedChange = { enabled ->
+                                viewModel.setLogLevel(if (enabled) AppLog.Level.DEBUG else AppLog.Level.INFO)
+                            }
+                        )
+                    }
+                    Button(onClick = viewModel::openLogs) { Text("打开日志") }
+                    if (state.connected && state.connection.identity?.hasPermission("server.logs.read") != true) {
+                        Text(
+                            "当前账号缺少 server.logs.read 权限，日志页仅显示本机日志。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }

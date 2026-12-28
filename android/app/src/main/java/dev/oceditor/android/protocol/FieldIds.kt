@@ -283,7 +283,12 @@ object FieldIds {
         297 to "newPassword",
         298 to "ttlHours",
         299 to "active",
-        300 to "userCount"
+        300 to "userCount",
+        306 to "logs",
+        353 to "at",
+        354 to "level",
+        355 to "afterSeq",
+        356 to "beforeSeq"
     )
 
     val IDS: Map<String, Int> = mapOf(
@@ -563,6 +568,11 @@ object FieldIds {
         "newPassword" to 297,
         "ttlHours" to 298,
         "active" to 299,
-        "userCount" to 300
+        "userCount" to 300,
+        "logs" to 306,
+        "at" to 353,
+        "level" to 354,
+        "afterSeq" to 355,
+        "beforeSeq" to 356
     )
 }

@@ -5,6 +5,7 @@ import dev.oceditor.android.data.ConnectionAuth
 import dev.oceditor.android.data.LoginMethod
 import dev.oceditor.android.data.MemorySessionTokenStore
 import dev.oceditor.android.data.SessionTokenStore
+import dev.oceditor.android.log.AppLog
 import dev.oceditor.android.protocol.Cbor
 import dev.oceditor.android.protocol.CborMaps
 import dev.oceditor.android.protocol.Frame
@@ -207,11 +208,13 @@ class OcClient(
     fun connect(url: String, auth: ConnectionAuth) {
         disconnect()
         val target = normalizeUrl(url)
+        AppLog.info("net", "连接服务器 $target 用户=${auth.username.ifBlank { "(无)" }} 方式=${auth.method}")
         // 握手、登录（含 PBKDF2 派生）与帧编解码都是阻塞/CPU 密集操作，必须离开主线程
         connectionJob = scope.launch(Dispatchers.IO) { connectionLoop(target, auth) }
     }
 
     fun disconnect() {
+        AppLog.info("net", "主动断开连接")
         connectionJob?.cancel()
         connectionJob = null
         heartbeatJob?.cancel()
@@ -229,6 +232,7 @@ class OcClient(
     /** 用户确认证书挑战：持久化信任（仅 canPersistTrust）或仅本次放行；返回是否已持久化。 */
     fun trustCertificate(challenge: CertificateChallenge, persist: Boolean): Boolean {
         pendingChallenge = null
+        AppLog.info("net", "用户确认服务器证书 ${challenge.host} · 持久信任=$persist")
         if (persist && trustStore.trust(challenge)) return true
         trustStore.trustForSession(challenge)
         return false
@@ -253,8 +257,10 @@ class OcClient(
     suspend fun rawRequest(opId: Long, payload: Map<String, Any?> = emptyMap()): Any? {
         val ws = session ?: throw OcNotConnectedException()
         val reqId = nextReqId.getAndIncrement()
+        val opName = ProtocolConstants.OP_NAMES[opId] ?: opId.toString()
         val deferred = CompletableDeferred<Any?>()
         pending[reqId] = deferred
+        AppLog.debug("rpc", "请求 $opName #$reqId")
         try {
             sendFrame(
                 ws,
@@ -267,9 +273,18 @@ class OcClient(
                     flags = FrameFlags(idempotent = opId in ProtocolConstants.IDEMPOTENT_OPS)
                 )
             )
-            return withTimeout(30_000L) { deferred.await() }
+            val result = withTimeout(30_000L) { deferred.await() }
+            AppLog.debug("rpc", "请求完成 $opName #$reqId")
+            return result
         } catch (error: TimeoutCancellationException) {
-            throw OcException("请求超时：${ProtocolConstants.OP_NAMES[opId] ?: opId.toString()}")
+            AppLog.warn("rpc", "请求超时 $opName #$reqId（30s）")
+            throw OcException("请求超时：$opName")
+        } catch (error: OcRpcException) {
+            AppLog.warn("rpc", "请求失败 $opName #$reqId：${error.message}")
+            throw error
+        } catch (error: OcException) {
+            AppLog.warn("rpc", "请求失败 $opName #$reqId：${error.message}")
+            throw error
         } finally {
             pending.remove(reqId)
         }
@@ -289,12 +304,14 @@ class OcClient(
                 throw error
             } catch (error: OcAuthException) {
                 // 登录失败不进入自动重连风暴，等待用户修正凭据后重新点连接
+                AppLog.warn("auth", "登录失败 用户=${auth.username}：${error.message}")
                 ready = false
                 _connection.value = OcConnection(OcPhase.ERROR, error.message ?: "登录失败")
                 stop = true
             } catch (error: Exception) {
                 val challenge = pendingChallenge
                 if (challenge != null) {
+                    AppLog.warn("net", "服务器证书不受信任，等待用户确认 ${challenge.host}")
                     _connection.value = OcConnection(
                         OcPhase.TLS_TRUST_REQUIRED,
                         "服务器证书不受信任，需要确认",
@@ -302,6 +319,7 @@ class OcClient(
                     )
                     stop = true
                 } else {
+                    AppLog.warn("net", "连接失败 $url：${error.message}")
                     _connection.value = OcConnection(OcPhase.ERROR, error.message ?: "连接失败")
                 }
             } finally {
@@ -314,6 +332,7 @@ class OcClient(
             if (stop || !currentCoroutineContext().isActive) break
             attempt++
             val wait = minOf(30_000L, 1_000L shl minOf(attempt, 5))
+            AppLog.info("net", "将在 ${wait / 1000}s 后重连 $url（第 $attempt 次）")
             _connection.value = OcConnection(OcPhase.RECONNECTING, "${wait / 1000}s 后重连")
             delay(wait)
         }
@@ -338,6 +357,7 @@ class OcClient(
                     )
                 )
                 val ackPayload = withTimeout(ProtocolConstants.HANDSHAKE_TIMEOUT_MS.toLong()) { ack.await() }
+                AppLog.info("net", "握手完成 $url")
                 performLogin(ackPayload, auth)
                 ready = true
                 startHeartbeat(ws)
@@ -414,6 +434,7 @@ class OcClient(
         if (!token.isNullOrBlank()) sessionTokens.save(token)
         val identity = parseIdentity(who, loginResult)
         currentIdentity = identity
+        AppLog.info("auth", "登录成功 用户=${identity?.username ?: auth.username} 角色=${identity?.role.orEmpty()} 权限=${identity?.permissions?.size ?: 0}")
         _connection.value = OcConnection(
             phase = OcPhase.READY,
             detail = "已连接",
@@ -515,6 +536,7 @@ class OcClient(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
+            AppLog.warn("net", "读循环异常：${error.message}")
             if (!ack.isCompleted) ack.completeExceptionally(error)
             else _connection.value = OcConnection(OcPhase.ERROR, error.message ?: "读循环异常")
         } finally {
@@ -556,6 +578,7 @@ class OcClient(
                         "message"
                     )
                 }.getOrNull()
+                AppLog.info("net", "服务器关闭连接：${reason ?: "(无原因)"}")
                 if (!ack.isCompleted) ack.completeExceptionally(OcException(reason ?: "服务器关闭连接"))
                 _connection.value = OcConnection(OcPhase.ERROR, reason ?: "服务器关闭连接")
             }
@@ -584,7 +607,7 @@ class OcClient(
         heartbeatJob = scope.launch(Dispatchers.IO) {
             while (isActive) {
                 delay(heartbeatSec.coerceAtLeast(5).toLong() * 1000L)
-                runCatching {
+                try {
                     sendFrame(
                         ws,
                         Frame(
@@ -593,6 +616,10 @@ class OcClient(
                             payload = Cbor.encode(mapOf("t" to System.currentTimeMillis()))
                         )
                     )
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    AppLog.warn("net", "心跳发送失败：${error.message}")
                 }
             }
         }
@@ -606,6 +633,7 @@ class OcClient(
     private fun failAll(reason: String) {
         ready = false
         val error = OcNotConnectedException(reason)
+        if (pending.isNotEmpty()) AppLog.debug("net", "中止 ${pending.size} 个待响应请求：$reason")
         for ((reqId, deferred) in pending) {
             pending.remove(reqId)
             deferred.completeExceptionally(error)

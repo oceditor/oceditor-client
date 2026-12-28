@@ -1,6 +1,7 @@
 package dev.oceditor.android.data
 
 import android.content.Context
+import dev.oceditor.android.log.AppLog
 import dev.oceditor.android.net.OcClient
 import dev.oceditor.android.net.OcException
 import dev.oceditor.android.net.OcNotConnectedException
@@ -14,6 +15,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.time.Instant
 
 data class FlushReport(val applied: Int, val remaining: Int, val message: String?)
+
+/** 服务端运行日志条目（admin.logs.list 的 logs[]）。 */
+data class ServerLogEntry(
+    val seq: Long,
+    val at: String,
+    val level: String,
+    val source: String,
+    val message: String
+)
+
+/** admin.logs.list 响应：logs 按 seq 升序，hasMore 表示还有更多。 */
+data class ServerLogPage(val logs: List<ServerLogEntry>, val hasMore: Boolean)
 
 /**
  * 离线优先的工程仓储：
@@ -47,11 +60,19 @@ class WorkspaceRepository(context: Context) {
             val list = (result as? List<*>)?.mapNotNull { CborMaps.asMap(it) } ?: emptyList()
             _projects.value = list
             cache.saveProjects(list)
+            AppLog.debug("data", "projects.list 成功（${list.size} 个工程）")
             true
         } catch (error: OcRpcException) {
+            AppLog.warn("data", "projects.list 失败：${error.message}")
             throw error
         } catch (error: OcException) {
-            localProjects() ?: throw error
+            val local = localProjects()
+            if (local == null) {
+                AppLog.warn("data", "projects.list 失败且无本地缓存：${error.message}")
+                throw error
+            }
+            AppLog.info("data", "projects.list 离线回落本地缓存：${error.message}")
+            local
         }
     }
 
@@ -74,6 +95,7 @@ class WorkspaceRepository(context: Context) {
             ?: throw OcNotConnectedException("离线且没有该工程的本地缓存")
         _project.value = OfflineMerge.replay(snapshot, oplog.pending(projectId))
         _pending.value = oplog.count(projectId)
+        AppLog.info("data", "打开工程 $projectId 来源=${if (fromServer) "服务端" else "本地缓存"} revision=${CborMaps.getLong(snapshot, "revision") ?: 0}")
         return fromServer
     }
 
@@ -95,6 +117,7 @@ class WorkspaceRepository(context: Context) {
         oplog.append(projectId, kind, entityId, baseRevision, payload, Instant.now().toString())
         _pending.value = oplog.count(projectId)
         _project.value = _project.value?.let { OfflineMerge.apply(it, kind, entity) }
+        AppLog.debug("data", "变更入队 $kind/$entityId baseRev=$baseRevision 待同步=${_pending.value}")
     }
 
     /**
@@ -103,11 +126,13 @@ class WorkspaceRepository(context: Context) {
      */
     suspend fun flush(client: OcClient, projectId: String): FlushReport {
         if (!client.isReady) {
+            AppLog.info("data", "flush 跳过（离线）project=$projectId 待同步=${oplog.count(projectId)}")
             return FlushReport(0, oplog.count(projectId), "离线中：变更已保存在本地队列")
         }
         var applied = 0
         var revision = CborMaps.getLong(_project.value ?: emptyMap(), "revision") ?: 1L
         var rounds = 0
+        AppLog.info("data", "flush 开始 project=$projectId baseRev=$revision 待同步=${oplog.count(projectId)}")
 
         while (rounds++ < 8) {
             val snapshot = oplog.pending(projectId)
@@ -143,6 +168,7 @@ class WorkspaceRepository(context: Context) {
                         break
                     } catch (error: OcRpcException) {
                         if (error.statusCode == ProtocolConstants.ErrorIds.REVISION_CONFLICT && !retried) {
+                            AppLog.warn("data", "flush 版本冲突 project=$projectId baseRev=$revision，尝试拉取最新并重放")
                             val latest = runCatching { fetchProject(client, projectId) }.getOrNull()
                             val serverRevision = latest?.let { CborMaps.getLong(it, "revision") }
                             if (latest != null && serverRevision != null && serverRevision != revision) {
@@ -154,10 +180,13 @@ class WorkspaceRepository(context: Context) {
                             }
                         }
                         _pending.value = oplog.count(projectId)
+                        AppLog.warn("data", "flush 失败 project=$projectId：${error.message}")
                         return FlushReport(applied, _pending.value, error.message)
                     } catch (error: OcNotConnectedException) {
+                        AppLog.info("data", "flush 中断（连接断开）project=$projectId applied=$applied")
                         return FlushReport(applied, oplog.count(projectId), "连接断开：变更保留在本地队列")
                     } catch (error: OcException) {
+                        AppLog.warn("data", "flush 失败 project=$projectId：${error.message}")
                         return FlushReport(applied, oplog.count(projectId), error.message)
                     }
                 }
@@ -166,7 +195,39 @@ class WorkspaceRepository(context: Context) {
         }
         _pending.value = oplog.count(projectId)
         val remaining = _pending.value
+        AppLog.info("data", "flush 完成 project=$projectId applied=$applied remaining=$remaining rev=$revision")
         return FlushReport(applied, remaining, if (remaining > 0) "仍有 $remaining 项待同步" else null)
+    }
+
+    /** 查询服务端运行日志（admin.logs.list，需要 server.logs.read 权限；旧服务端返回 unknown_op）。 */
+    suspend fun listServerLogs(
+        client: OcClient,
+        limit: Int = 200,
+        level: String? = null,
+        source: String? = null,
+        text: String? = null,
+        afterSeq: Long? = null,
+        beforeSeq: Long? = null
+    ): ServerLogPage {
+        val payload = mutableMapOf<String, Any?>("limit" to limit.toLong())
+        if (!level.isNullOrEmpty()) payload["level"] = level
+        if (!source.isNullOrEmpty()) payload["source"] = source
+        if (!text.isNullOrEmpty()) payload["text"] = text
+        if (afterSeq != null) payload["afterSeq"] = afterSeq
+        if (beforeSeq != null) payload["beforeSeq"] = beforeSeq
+        val result = client.request(ProtocolConstants.OpIds.ADMIN_LOGS_LIST, payload)
+        val map = CborMaps.asMap(CborMaps.stringKeys(result)) ?: emptyMap()
+        val logs = CborMaps.maps(map, "logs").mapNotNull { row ->
+            val seq = CborMaps.getLong(row, "seq") ?: return@mapNotNull null
+            ServerLogEntry(
+                seq = seq,
+                at = CborMaps.getString(row, "at").orEmpty(),
+                level = CborMaps.getString(row, "level") ?: "info",
+                source = CborMaps.getString(row, "source") ?: "server",
+                message = CborMaps.getString(row, "message").orEmpty()
+            )
+        }.sortedBy { it.seq }
+        return ServerLogPage(logs, CborMaps.getBool(map, "hasMore") ?: false)
     }
 
     private suspend fun fetchProject(client: OcClient, projectId: String): Map<String, Any?> {

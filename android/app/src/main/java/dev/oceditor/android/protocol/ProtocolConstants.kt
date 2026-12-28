@@ -126,6 +126,7 @@ object ProtocolConstants {
         const val ADMIN_INVITES_LIST = 55
         const val ADMIN_INVITES_CREATE = 56
         const val ADMIN_INVITES_REVOKE = 57
+        const val ADMIN_LOGS_LIST = 73
     }
 
     object ErrorIds {
@@ -219,7 +220,8 @@ object ProtocolConstants {
         54L to "admin.devices.revoke",
         55L to "admin.invites.list",
         56L to "admin.invites.create",
-        57L to "admin.invites.revoke"
+        57L to "admin.invites.revoke",
+        73L to "admin.logs.list"
     )
 
     val ERROR_NAMES: Map<Int, String> = mapOf(
@@ -309,7 +311,8 @@ object ProtocolConstants {
         47L,
         51L,
         53L,
-        55L
+        55L,
+        73L
     )
 
     val IDEMPOTENT_OPS: Set<Long> = setOf(
@@ -331,6 +334,7 @@ object ProtocolConstants {
         47L,
         51L,
         53L,
-        55L
+        55L,
+        73L
     )
 }
