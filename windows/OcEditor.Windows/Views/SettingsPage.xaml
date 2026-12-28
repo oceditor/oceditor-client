@@ -116,6 +116,8 @@
         <StackPanel Spacing="8">
           <TextBlock Text="本地路径" Style="{StaticResource OcSection}" />
           <TextBlock x:Name="PathText" Style="{StaticResource OcCaption}" TextWrapping="Wrap" />
+          <TextBlock Text="统一日志：宿主与服务端共用一条日志流，按天写入数据目录下的 logs 文件夹（desktop-*.log / server-*.log，保留 14 天）；旧版 winui-crash.log 与 server-spawn.log 已停写。"
+                     Style="{StaticResource OcCaption}" TextWrapping="Wrap" />
           <TextBlock Text="开发者模式：未签名模组允许安装；生产环境应关闭并配置可信公钥与吊销列表。"
                      Style="{StaticResource OcCaption}" TextWrapping="Wrap" />
         </StackPanel>

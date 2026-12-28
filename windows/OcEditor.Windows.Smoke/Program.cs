@@ -48,15 +48,17 @@ internal static class Program
             });
             if (ready is null) return Finish();
 
-            await CheckAsync("2b. 首启管理员凭据可见且不写入 spawn 日志", () =>
+            await CheckAsync("2b. 首启管理员凭据可见且不写入统一日志", () =>
             {
                 var admin = server.FirstRunAdmin;
-                var logPath = Path.Combine(dataDir, "server-spawn.log");
-                var log = File.Exists(logPath) ? File.ReadAllText(logPath) : string.Empty;
+                var logDir = Path.Combine(dataDir, "logs");
+                var files = Directory.Exists(logDir) ? Directory.GetFiles(logDir, "*.log") : Array.Empty<string>();
+                var log = string.Join("\n", files.Select(path => File.ReadAllText(path)));
                 return Task.FromResult(
                     admin is not null &&
                     admin.User.Length > 0 &&
                     admin.Password.Length >= 8 &&
+                    files.Length > 0 &&
                     !log.Contains(admin.Password, StringComparison.Ordinal));
             });
 
@@ -68,7 +70,7 @@ internal static class Program
                 var info = await client.ConnectAsync(adminCreds.User, adminCreds.Password);
                 return info.ApiVersion == 2 && !string.IsNullOrEmpty(info.Version) &&
                        info.Identity?.Role == "server_admin" &&
-                       info.Identity.Permissions.Count == 25;
+                       info.Identity.Permissions.Count == 27;
             });
 
             await CheckAsync("4a. 回环未登录被拒绝（不再免鉴权）", async () =>
@@ -101,10 +103,10 @@ internal static class Program
                     var who = await second.CallMapAsync("auth.whoami");
                     return info.ApiVersion == 2 &&
                            info.Identity?.Role == "server_admin" &&
-                           info.Identity.Permissions.Count == 25 &&
+                           info.Identity.Permissions.Count == 27 &&
                            Oc.Str(who, "username") == adminCreds.User &&
                            Oc.Str(who, "role") == "server_admin" &&
-                           Oc.Strings(who, "permissions").Count == 25;
+                           Oc.Strings(who, "permissions").Count == 27;
                 }
                 finally
                 {
@@ -112,13 +114,13 @@ internal static class Program
                 }
             });
 
-            await CheckAsync("4c. admin 内置种子：25 个权限标识与 4 个内置角色", async () =>
+            await CheckAsync("4c. admin 内置种子：27 个权限标识与 4 个内置角色", async () =>
             {
                 var status = await client.CallMapAsync("admin.status");
                 var perms = await client.CallMapAsync("admin.permissions.list");
                 var roles = await client.CallMapAsync("admin.roles.list");
                 return Oc.Str(status, "version").Length > 0 &&
-                       Oc.Maps(perms, "catalog").Count == 25 &&
+                       Oc.Maps(perms, "catalog").Count == 27 &&
                        Oc.Maps(roles, "roles").Count == 4;
             });
 

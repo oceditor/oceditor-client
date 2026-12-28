@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using OcEditor.Windows.Models;
+using OcEditor.Windows.Services;
 using OcEditor.Windows.ViewModels;
 using Windows.Storage.Pickers;
 
@@ -27,7 +28,8 @@ public sealed partial class SettingsPage : Page
             shell.PropertyChanged += OnShellPropertyChanged;
             var root = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OCEditor");
-            PathText.Text = $"数据：{shell.DataDirectory}\n模组：{Path.Combine(root, "mods")}\n导出：{Path.Combine(root, "exports")}";
+            var logDir = AppLog.LogDirectory ?? Path.Combine(shell.DataDirectory, "logs");
+            PathText.Text = $"数据：{shell.DataDirectory}\n日志：{logDir}\n模组：{Path.Combine(root, "mods")}\n导出：{Path.Combine(root, "exports")}";
             SyncFromShell(force: true);
             UpdatePanels();
         }

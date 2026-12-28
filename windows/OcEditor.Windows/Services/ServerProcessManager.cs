@@ -16,11 +16,14 @@ public sealed class ServerProcessManager : IDisposable
     private const uint JobObjectLimitKillOnJobClose = 0x00002000;
     private const int JobObjectExtendedLimitInformationClass = 9;
 
+    private static readonly System.Text.RegularExpressions.Regex ServerLinePattern = new(
+        @"^\[\d{2}:\d{2}:\d{2}\] \[([^/\]]+)/(DEBUG|INFO|WARN|ERROR)\] (.*)$",
+        System.Text.RegularExpressions.RegexOptions.Compiled);
+
     private Process? _process;
     private readonly StringBuilder _stderr = new();
     private readonly object _logLock = new();
     private IntPtr _job = IntPtr.Zero;
-    private string? _logPath;
 
     public ServerState State { get; private set; } = ServerState.Stopped;
     public ServerReadyInfo? Ready { get; private set; }
@@ -34,41 +37,28 @@ public sealed class ServerProcessManager : IDisposable
     {
         State = state;
         if (state == ServerState.Failed) LastError = message;
+        AppLog.Write(state == ServerState.Failed ? AppLogLevel.Error : AppLogLevel.Info,
+            "host", $"服务端状态 → {state}：{message}");
         StateChanged?.Invoke(state, message);
     }
 
-    private void LogLine(string message)
+    /// <summary>转发服务端输出：能解析出 [HH:mm:ss] [source/LEVEL] 前缀时沿用其来源与级别，否则 stdout 记 info、stderr 记 warn；不重复落盘。</summary>
+    private static void ForwardServerLine(string line, bool isStderr)
     {
-        if (_logPath is null) return;
-        try
+        var match = ServerLinePattern.Match(line);
+        if (match.Success)
         {
-            // 不记录引导码、邀请码、令牌等敏感信息；首启管理员密码同样不得进入日志
-            var redacted = System.Text.RegularExpressions.Regex.Replace(
-                message, @"\b(ocb|ocp|oci)_[A-Za-z0-9_]+", "$1_***");
-            redacted = System.Text.RegularExpressions.Regex.Replace(
-                redacted, @"(密码\s*[:：]\s*)\S+", "$1***");
-            redacted = System.Text.RegularExpressions.Regex.Replace(
-                redacted, @"\b[a-z2-9]{4}(-[a-z2-9]{4}){3}\b", "***");
-            lock (_logLock)
+            var level = match.Groups[2].Value switch
             {
-                TrimLogIfNeeded();
-                File.AppendAllText(_logPath, $"[{DateTime.Now:HH:mm:ss.fff}] {redacted}\n");
-            }
+                "DEBUG" => AppLogLevel.Debug,
+                "INFO" => AppLogLevel.Info,
+                "WARN" => AppLogLevel.Warn,
+                _ => AppLogLevel.Error
+            };
+            AppLog.Write(level, match.Groups[1].Value, match.Groups[3].Value, persist: false);
+            return;
         }
-        catch
-        {
-            // 日志失败不影响启动
-        }
-    }
-
-    /// <summary>spawn 日志固定上限：宿主用 --debug 转发帧日志时避免无限增长。</summary>
-    private void TrimLogIfNeeded()
-    {
-        const long maxBytes = 2 * 1024 * 1024;
-        var info = new FileInfo(_logPath!);
-        if (!info.Exists || info.Length <= maxBytes) return;
-        var bytes = File.ReadAllBytes(_logPath!);
-        File.WriteAllBytes(_logPath!, bytes[^(int)(maxBytes / 2)..]);
+        AppLog.Write(isStderr ? AppLogLevel.Warn : AppLogLevel.Info, "server", line, persist: false);
     }
 
     /// <summary>启动服务端并等待 OCEditor_READY 行。</summary>
@@ -95,9 +85,7 @@ public sealed class ServerProcessManager : IDisposable
             ? string.Empty
             : " " + string.Join(' ', extraArguments.Select(QuoteArgument));
         var arguments = $"--host 127.0.0.1 --port 0 --data-dir \"{dataDir}\" --debug{extra}";
-        _logPath = Path.Combine(dataDir, "server-spawn.log");
-        LogLine($"exe={exe}");
-        LogLine($"dataDir={dataDir}");
+        AppLog.Info("host", $"启动内置服务端 exe={exe} dataDir={dataDir}");
 
         var startInfo = new ProcessStartInfo
         {
@@ -116,7 +104,7 @@ public sealed class ServerProcessManager : IDisposable
         process.ErrorDataReceived += (_, args) =>
         {
             if (args.Data is null) return;
-            LogLine($"stderr: {args.Data}");
+            ForwardServerLine(args.Data, isStderr: true);
             lock (_stderr)
             {
                 _stderr.AppendLine(args.Data);
@@ -137,9 +125,10 @@ public sealed class ServerProcessManager : IDisposable
                 }
                 catch (Exception error)
                 {
-                    LogLine($"stdout: OCEDITOR_ADMIN 解析失败：{error.Message}");
+                    AppLog.Write(AppLogLevel.Warn, "server", $"OCEDITOR_ADMIN 解析失败：{error.Message}", persist: false);
                 }
-                LogLine($"stdout: OCEDITOR_ADMIN 用户名={FirstRunAdmin?.User ?? "?"} 密码=***（不写入日志）");
+                AppLog.Write(AppLogLevel.Info, "server",
+                    $"OCEDITOR_ADMIN 用户名={FirstRunAdmin?.User ?? "?"} 密码=***（不写入日志）", persist: false);
                 if (FirstRunAdmin is { } admin)
                 {
                     Console.WriteLine(admin.Notice);
@@ -147,7 +136,7 @@ public sealed class ServerProcessManager : IDisposable
                 }
                 return;
             }
-            LogLine($"stdout: {args.Data}");
+            ForwardServerLine(args.Data, isStderr: false);
             if (args.Data.StartsWith("OCEDITOR_READY ", StringComparison.Ordinal))
             {
                 try

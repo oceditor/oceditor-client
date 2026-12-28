@@ -1,6 +1,13 @@
+using OcEditor.Protocol.Generated;
 using OcEditor.Windows.Models;
 
 namespace OcEditor.Windows.Services;
+
+/// <summary>服务端运行日志条目（admin.logs.list 的 logs[]）。</summary>
+public sealed record ServerLogEntry(long Seq, string At, string Level, string Source, string Message);
+
+/// <summary>admin.logs.list 响应：logs 按 seq 升序，hasMore 表示更早/更多方向还有。</summary>
+public sealed record ServerLogPage(IReadOnlyList<ServerLogEntry> Logs, bool HasMore);
 
 /// <summary>一次加载后的工程视图（实体保留原始字典，提交时原样回写）。</summary>
 public sealed class ProjectDocument
@@ -117,152 +124,233 @@ public sealed class WorkspaceRepository : IAsyncDisposable
 
     public V2RpcClient Client => _client;
 
-    public async Task<IReadOnlyList<ProjectSummary>> ListProjectsAsync(bool trash = false,
-        CancellationToken cancellationToken = default)
+    /// <summary>统一动作日志：成功记 info，失败记 warn 后原样抛出。</summary>
+    private static async Task<T> TraceAsync<T>(string action, Func<Task<T>> run)
     {
-        var payload = new Dictionary<string, object?>(StringComparer.Ordinal);
-        if (trash) payload["trash"] = true;
-        var result = await _client.CallAsync("projects.list", payload, cancellationToken);
-        var list = new List<ProjectSummary>();
-        foreach (var item in Oc.AsList(result))
+        try
         {
-            if (Oc.AsMap(item) is { } map) list.Add(ProjectSummary.FromMap(map));
+            var result = await run();
+            AppLog.Info("data", $"{action} 成功");
+            return result;
         }
-        return list;
+        catch (Exception error)
+        {
+            AppLog.Warn("data", $"{action} 失败：{error.Message}");
+            throw;
+        }
     }
 
-    public async Task<ProjectDocument> LoadProjectAsync(string id, CancellationToken cancellationToken = default)
+    private static async Task TraceActionAsync(string action, Func<Task> run)
     {
-        var map = await _client.CallMapAsync("projects.get", new Dictionary<string, object?> { ["id"] = id }, cancellationToken);
-        return ProjectDocument.FromMap(map);
+        try
+        {
+            await run();
+            AppLog.Info("data", $"{action} 成功");
+        }
+        catch (Exception error)
+        {
+            AppLog.Warn("data", $"{action} 失败：{error.Message}");
+            throw;
+        }
     }
 
-    public async Task<ProjectSummary> CreateProjectAsync(string name, string description,
+    private static List<Dictionary<string, object?>> MapList(object? result) =>
+        Oc.AsList(result).Select(Oc.AsMap).Where(map => map is not null).Select(map => map!).ToList();
+
+    public Task<IReadOnlyList<ProjectSummary>> ListProjectsAsync(bool trash = false,
         CancellationToken cancellationToken = default)
-    {
-        var map = await _client.CallMapAsync("projects.create", new Dictionary<string, object?>
+        => TraceAsync<IReadOnlyList<ProjectSummary>>($"projects.list trash={trash}", async () =>
         {
-            ["name"] = name,
-            ["description"] = description
-        }, cancellationToken);
-        return ProjectSummary.FromMap(map);
-    }
+            var payload = new Dictionary<string, object?>(StringComparer.Ordinal);
+            if (trash) payload["trash"] = true;
+            var result = await _client.CallAsync("projects.list", payload, cancellationToken);
+            var list = new List<ProjectSummary>();
+            foreach (var item in Oc.AsList(result))
+            {
+                if (Oc.AsMap(item) is { } map) list.Add(ProjectSummary.FromMap(map));
+            }
+            return list;
+        });
 
-    public async Task RenameProjectAsync(string id, string name, string description,
+    public Task<ProjectDocument> LoadProjectAsync(string id, CancellationToken cancellationToken = default)
+        => TraceAsync($"projects.get {id}", async () =>
+        {
+            var map = await _client.CallMapAsync("projects.get", new Dictionary<string, object?> { ["id"] = id }, cancellationToken);
+            return ProjectDocument.FromMap(map);
+        });
+
+    public Task<ProjectSummary> CreateProjectAsync(string name, string description,
         CancellationToken cancellationToken = default)
-    {
-        var project = await _client.CallMapAsync("projects.get", new Dictionary<string, object?> { ["id"] = id }, cancellationToken);
-        var revision = Oc.Long(project, "revision");
-        await _client.CallAsync("projects.rename", new Dictionary<string, object?>
+        => TraceAsync($"projects.create {name}", async () =>
         {
-            ["id"] = id,
-            ["name"] = name,
-            ["description"] = description,
-            ["baseRevision"] = revision
-        }, cancellationToken);
-    }
+            var map = await _client.CallMapAsync("projects.create", new Dictionary<string, object?>
+            {
+                ["name"] = name,
+                ["description"] = description
+            }, cancellationToken);
+            return ProjectSummary.FromMap(map);
+        });
 
-    public async Task DeleteProjectAsync(string id, bool purge, CancellationToken cancellationToken = default)
-    {
-        var project = await _client.CallMapAsync("projects.get", new Dictionary<string, object?> { ["id"] = id }, cancellationToken);
-        await _client.CallAsync("projects.delete", new Dictionary<string, object?>
+    public Task RenameProjectAsync(string id, string name, string description,
+        CancellationToken cancellationToken = default)
+        => TraceActionAsync($"projects.rename {id}", async () =>
         {
-            ["id"] = id,
-            ["confirm"] = Oc.Str(project, "name"),
-            ["purge"] = purge
-        }, cancellationToken);
-    }
+            var project = await _client.CallMapAsync("projects.get", new Dictionary<string, object?> { ["id"] = id }, cancellationToken);
+            var revision = Oc.Long(project, "revision");
+            await _client.CallAsync("projects.rename", new Dictionary<string, object?>
+            {
+                ["id"] = id,
+                ["name"] = name,
+                ["description"] = description,
+                ["baseRevision"] = revision
+            }, cancellationToken);
+        });
 
-    public async Task<Dictionary<string, object?>> CommitAsync(string projectId, long baseRevision,
+    public Task DeleteProjectAsync(string id, bool purge, CancellationToken cancellationToken = default)
+        => TraceActionAsync($"projects.delete {id} purge={purge}", async () =>
+        {
+            var project = await _client.CallMapAsync("projects.get", new Dictionary<string, object?> { ["id"] = id }, cancellationToken);
+            await _client.CallAsync("projects.delete", new Dictionary<string, object?>
+            {
+                ["id"] = id,
+                ["confirm"] = Oc.Str(project, "name"),
+                ["purge"] = purge
+            }, cancellationToken);
+        });
+
+    public Task<Dictionary<string, object?>> CommitAsync(string projectId, long baseRevision,
         IEnumerable<Dictionary<string, object?>> puts, IEnumerable<Dictionary<string, object?>>? deletes = null,
         string? label = null, string source = "local", CancellationToken cancellationToken = default)
     {
-        var batch = new Dictionary<string, object?>(StringComparer.Ordinal)
-        {
-            ["baseRevision"] = baseRevision,
-            ["puts"] = puts.Select(item => (object?)item).ToList(),
-            ["deletes"] = (deletes ?? Enumerable.Empty<Dictionary<string, object?>>())
-                .Select(item => (object?)item).ToList(),
-            ["commit"] = new Dictionary<string, object?>(StringComparer.Ordinal)
+        var putList = puts.ToList();
+        var deleteList = (deletes ?? Enumerable.Empty<Dictionary<string, object?>>()).ToList();
+        return TraceAsync($"commit.create {projectId} baseRev={baseRevision} puts={putList.Count} deletes={deleteList.Count} source={source}",
+            async () =>
             {
-                ["source"] = source,
-                ["label"] = label ?? string.Empty
-            }
-        };
-        return await _client.CallMapAsync("commit.create", new Dictionary<string, object?>
+                var batch = new Dictionary<string, object?>(StringComparer.Ordinal)
+                {
+                    ["baseRevision"] = baseRevision,
+                    ["puts"] = putList.Select(item => (object?)item).ToList(),
+                    ["deletes"] = deleteList.Select(item => (object?)item).ToList(),
+                    ["commit"] = new Dictionary<string, object?>(StringComparer.Ordinal)
+                    {
+                        ["source"] = source,
+                        ["label"] = label ?? string.Empty
+                    }
+                };
+                return await _client.CallMapAsync("commit.create", new Dictionary<string, object?>
+                {
+                    ["id"] = projectId,
+                    ["batch"] = batch
+                }, cancellationToken);
+            });
+    }
+
+    public Task<IReadOnlyList<Dictionary<string, object?>>> ListHistoryAsync(string projectId, int limit = 50,
+        CancellationToken cancellationToken = default)
+        => TraceAsync<IReadOnlyList<Dictionary<string, object?>>>($"history.list {projectId}", async () =>
         {
-            ["id"] = projectId,
-            ["batch"] = batch
-        }, cancellationToken);
-    }
+            var result = await _client.CallAsync("history.list", new Dictionary<string, object?>
+            {
+                ["id"] = projectId,
+                ["limit"] = (long)limit
+            }, cancellationToken);
+            return MapList(result);
+        });
 
-    public async Task<IReadOnlyList<Dictionary<string, object?>>> ListHistoryAsync(string projectId, int limit = 50,
+    public Task<IReadOnlyList<Dictionary<string, object?>>> ListBranchesAsync(string projectId,
         CancellationToken cancellationToken = default)
-    {
-        var result = await _client.CallAsync("history.list", new Dictionary<string, object?>
+        => TraceAsync<IReadOnlyList<Dictionary<string, object?>>>($"branches.list {projectId}", async () =>
         {
-            ["id"] = projectId,
-            ["limit"] = (long)limit
-        }, cancellationToken);
-        return Oc.AsList(result).Select(Oc.AsMap).Where(map => map is not null).Select(map => map!).ToList();
-    }
+            var result = await _client.CallAsync("branches.list", new Dictionary<string, object?> { ["id"] = projectId }, cancellationToken);
+            return MapList(result);
+        });
 
-    public async Task<IReadOnlyList<Dictionary<string, object?>>> ListBranchesAsync(string projectId,
+    public Task<IReadOnlyList<Dictionary<string, object?>>> ListSnapshotsAsync(string projectId,
         CancellationToken cancellationToken = default)
-    {
-        var result = await _client.CallAsync("branches.list", new Dictionary<string, object?> { ["id"] = projectId }, cancellationToken);
-        return Oc.AsList(result).Select(Oc.AsMap).Where(map => map is not null).Select(map => map!).ToList();
-    }
-
-    public async Task<IReadOnlyList<Dictionary<string, object?>>> ListSnapshotsAsync(string projectId,
-        CancellationToken cancellationToken = default)
-    {
-        var result = await _client.CallAsync("snapshots.list", new Dictionary<string, object?> { ["id"] = projectId }, cancellationToken);
-        return Oc.AsList(result).Select(Oc.AsMap).Where(map => map is not null).Select(map => map!).ToList();
-    }
+        => TraceAsync<IReadOnlyList<Dictionary<string, object?>>>($"snapshots.list {projectId}", async () =>
+        {
+            var result = await _client.CallAsync("snapshots.list", new Dictionary<string, object?> { ["id"] = projectId }, cancellationToken);
+            return MapList(result);
+        });
 
     public Task<Dictionary<string, object?>> CreateSnapshotAsync(string projectId, string label,
         CancellationToken cancellationToken = default)
-        => _client.CallMapAsync("snapshots.create", new Dictionary<string, object?>
+        => TraceAsync($"snapshots.create {projectId}", () => _client.CallMapAsync("snapshots.create", new Dictionary<string, object?>
         {
             ["id"] = projectId,
             ["label"] = label
-        }, cancellationToken);
+        }, cancellationToken));
 
     public Task<DownloadedBinary> ExportAsync(string projectId, string format,
         CancellationToken cancellationToken = default)
-        => _client.DownloadAsync("export.download", new Dictionary<string, object?>
+        => TraceAsync($"export.download {projectId} format={format}", () => _client.DownloadAsync("export.download", new Dictionary<string, object?>
         {
             ["projectId"] = projectId,
             ["format"] = format
-        }, cancellationToken);
+        }, cancellationToken));
 
     public Task<Dictionary<string, object?>> UploadAssetAsync(string projectId, string name, string mime, byte[] bytes,
         CancellationToken cancellationToken = default)
-        => _client.UploadAsync("assets.upload", new Dictionary<string, object?>
+        => TraceAsync($"assets.upload {projectId} name={name} size={bytes.Length}", async () =>
         {
-            ["projectId"] = projectId,
-            ["name"] = name,
-            ["mime"] = mime
-        }, bytes, cancellationToken: cancellationToken)
-            .ContinueWith(task => (V2RpcClient.Normalize(task.Result) as Dictionary<string, object?>)
-                                  ?? new Dictionary<string, object?>(StringComparer.Ordinal),
-                cancellationToken, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            var result = await _client.UploadAsync("assets.upload", new Dictionary<string, object?>
+            {
+                ["projectId"] = projectId,
+                ["name"] = name,
+                ["mime"] = mime
+            }, bytes, cancellationToken: cancellationToken);
+            return (V2RpcClient.Normalize(result) as Dictionary<string, object?>)
+                   ?? new Dictionary<string, object?>(StringComparer.Ordinal);
+        });
 
     public Task<DownloadedBinary> DownloadAssetAsync(string projectId, string assetId,
         CancellationToken cancellationToken = default)
-        => _client.DownloadAsync("assets.download", new Dictionary<string, object?>
+        => TraceAsync($"assets.download {projectId} {assetId}", () => _client.DownloadAsync("assets.download", new Dictionary<string, object?>
         {
             ["projectId"] = projectId,
             ["assetId"] = assetId
-        }, cancellationToken);
+        }, cancellationToken));
 
     public Task DeleteAssetAsync(string projectId, string assetId, CancellationToken cancellationToken = default)
-        => _client.CallAsync("assets.delete", new Dictionary<string, object?>
+        => TraceActionAsync($"assets.delete {projectId} {assetId}", () => _client.CallAsync("assets.delete", new Dictionary<string, object?>
         {
             ["projectId"] = projectId,
             ["assetId"] = assetId
-        }, cancellationToken);
+        }, cancellationToken));
+
+    /// <summary>查询服务端运行日志（admin.logs.list，需要 server.logs.read 权限；旧服务端返回 unknown_op）。</summary>
+    public Task<ServerLogPage> ListServerLogsAsync(int limit = 200, string? level = null, string? source = null,
+        string? text = null, long? afterSeq = null, long? beforeSeq = null,
+        CancellationToken cancellationToken = default)
+    {
+        var op = ProtocolConstants.OpNames[ProtocolConstants.OpIds.AdminLogsList];
+        return TraceAsync($"admin.logs.list limit={limit}", async () =>
+        {
+            var payload = new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["limit"] = (long)limit
+            };
+            if (!string.IsNullOrEmpty(level)) payload["level"] = level;
+            if (!string.IsNullOrEmpty(source)) payload["source"] = source;
+            if (!string.IsNullOrEmpty(text)) payload["text"] = text;
+            if (afterSeq is not null) payload["afterSeq"] = afterSeq.Value;
+            if (beforeSeq is not null) payload["beforeSeq"] = beforeSeq.Value;
+            var map = await _client.CallMapAsync(op, payload, cancellationToken);
+            var logs = new List<ServerLogEntry>();
+            foreach (var item in Oc.Maps(map, "logs"))
+            {
+                logs.Add(new ServerLogEntry(
+                    Oc.Long(item, "seq"),
+                    Oc.Str(item, "at"),
+                    Oc.Str(item, "level"),
+                    Oc.Str(item, "source"),
+                    Oc.Str(item, "message")));
+            }
+            logs.Sort((left, right) => left.Seq.CompareTo(right.Seq));
+            return new ServerLogPage(logs, Oc.Bool(map, "hasMore"));
+        });
+    }
 
     public ValueTask DisposeAsync() => _client.DisposeAsync();
 }

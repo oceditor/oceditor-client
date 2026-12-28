@@ -198,6 +198,7 @@ public sealed class EditorViewModel : ObservableObject
         if (IsSaving) return false;
         IsSaving = true;
         SaveState = "保存中…";
+        AppLog.Debug("editor", $"开始保存《{SelectedDocument.Title}》 rev {Revision}");
         try
         {
             var project = _projectProvider()!;
@@ -225,11 +226,13 @@ public sealed class EditorViewModel : ObservableObject
             Revision = newRevision;
             IsDirty = false;
             SaveState = $"已保存 · rev {newRevision}";
+            AppLog.Info("editor", $"保存成功《{SelectedDocument.Title}》 rev {newRevision}");
             await _report($"《{SelectedDocument.Title}》已保存，rev {newRevision}");
             return true;
         }
         catch (RpcException error) when (error.IsRevisionConflict)
         {
+            AppLog.Warn("editor", $"保存冲突《{SelectedDocument?.Title}》：{error.Message}");
             SaveState = "版本冲突，正在重新载入…";
             var project = _projectProvider();
             if (project is not null) await _reload(project);
@@ -238,6 +241,7 @@ public sealed class EditorViewModel : ObservableObject
         }
         catch (Exception error)
         {
+            AppLog.Error("editor", $"保存失败《{SelectedDocument?.Title}》：{error.Message}");
             SaveState = "保存失败";
             await _report($"保存失败：{error.Message}");
             return false;

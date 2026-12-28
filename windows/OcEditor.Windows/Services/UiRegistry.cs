@@ -16,6 +16,7 @@ public sealed class UiRegistry
         new() { Id = "write", Title = "正文写作", Icon = "Edit", PageKind = TabPageKind.Write },
         new() { Id = "assets", Title = "素材库", Icon = "Pictures", PageKind = TabPageKind.Assets },
         new() { Id = "mods", Title = "模组", Icon = "AllApps", PageKind = TabPageKind.Mods },
+        new() { Id = "logs", Title = "日志", Icon = "Message", PageKind = TabPageKind.Logs },
         new() { Id = "settings", Title = "设置", Icon = "Setting", PageKind = TabPageKind.Settings }
     };
 

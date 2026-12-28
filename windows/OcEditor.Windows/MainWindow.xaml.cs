@@ -207,6 +207,7 @@ public sealed partial class MainWindow : Window
         "Pictures" => Symbol.Pictures,
         "Setting" => Symbol.Setting,
         "AllApps" => Symbol.AllApps,
+        "Message" => Symbol.Message,
         "book" or "notebook" => Symbol.Library,
         "list" => Symbol.List,
         "table" => Symbol.ViewAll,
@@ -253,6 +254,9 @@ public sealed partial class MainWindow : Window
                 break;
             case TabPageKind.Mods:
                 ContentFrame.Navigate(typeof(ModsPage), _shell);
+                break;
+            case TabPageKind.Logs:
+                ContentFrame.Navigate(typeof(LogsPage), _shell);
                 break;
             case TabPageKind.ModTab:
                 ContentFrame.Navigate(typeof(ModTabPage), new ModTabContext(_shell, tab));

@@ -284,8 +284,19 @@ public sealed class ModService : IDisposable
             var options = new ModHostOptions
             {
                 Granted = granted,
-                OnLog = (level, message) => Log?.Invoke($"[{mod.Id}] {level}: {Encoding.UTF8.GetString(message)}"),
-                OnEmit = (topic, payload) => Log?.Invoke($"[{mod.Id}] emit {Encoding.UTF8.GetString(topic)} ({payload.Length}B)"),
+                OnLog = (level, message) =>
+                {
+                    var text = Encoding.UTF8.GetString(message);
+                    Log?.Invoke($"[{mod.Id}] {level}: {text}");
+                    AppLog.Write(level switch { <= 0 => AppLogLevel.Debug, 1 => AppLogLevel.Info, 2 => AppLogLevel.Warn, _ => AppLogLevel.Error },
+                        "mod", $"[{mod.Id}] {text}");
+                },
+                OnEmit = (topic, payload) =>
+                {
+                    var text = Encoding.UTF8.GetString(topic);
+                    Log?.Invoke($"[{mod.Id}] emit {text} ({payload.Length}B)");
+                    AppLog.Debug("mod", $"[{mod.Id}] emit {text} ({payload.Length}B)");
+                },
                 WallClockMs = 2000
             };
             var host = WasmModHost.Load(File.ReadAllBytes(mod.WasmPath), options);
@@ -300,6 +311,7 @@ public sealed class ModService : IDisposable
             mod.Enabled = false;
             mod.DisabledReason = $"WASM 载入失败：{error.Message}";
             Log?.Invoke($"模组启动失败 {mod.Id}：{error.Message}");
+            AppLog.Warn("mod", $"[{mod.Id}] 启动失败：{error.Message}");
             return false;
         }
     }

@@ -20,6 +20,7 @@
     <Compile Include="..\OcEditor.Windows\Infra\ObservableObject.cs" Link="Linked\ObservableObject.cs" />
     <Compile Include="..\OcEditor.Windows\Models\Models.cs" Link="Linked\Models.cs" />
     <Compile Include="..\OcEditor.Windows\Models\AdminModels.cs" Link="Linked\AdminModels.cs" />
+    <Compile Include="..\OcEditor.Windows\Services\AppLog.cs" Link="Linked\AppLog.cs" />
     <Compile Include="..\OcEditor.Windows\Services\ConnectionSettings.cs" Link="Linked\ConnectionSettings.cs" />
     <Compile Include="..\OcEditor.Windows\ViewModels\AdminViewModel.cs" Link="Linked\AdminViewModel.cs" />
     <Compile Include="..\OcEditor.Windows\Services\ServerProcessManager.cs" Link="Linked\ServerProcessManager.cs" />

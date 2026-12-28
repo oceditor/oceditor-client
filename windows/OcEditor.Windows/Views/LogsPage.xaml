@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="OcEditor.Windows.Views.LogsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+  <Grid Padding="24" RowSpacing="12">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <StackPanel Grid.Row="0" Spacing="8">
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <TextBlock Text="日志" Style="{StaticResource OcTitle}" />
+        <TextBlock x:Name="LevelBadge" Style="{StaticResource OcCaption}" VerticalAlignment="Bottom" />
+      </StackPanel>
+      <TextBlock x:Name="StatusText" Style="{StaticResource OcCaption}" TextWrapping="Wrap" />
+
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <ComboBox x:Name="LevelFilter" Header="最低级别" MinWidth="120" SelectionChanged="OnFilterChanged">
+          <ComboBoxItem Content="全部" Tag="all" IsSelected="True" />
+          <ComboBoxItem Content="debug" Tag="debug" />
+          <ComboBoxItem Content="info" Tag="info" />
+          <ComboBoxItem Content="warn" Tag="warn" />
+          <ComboBoxItem Content="error" Tag="error" />
+        </ComboBox>
+        <ComboBox x:Name="SourceFilter" Header="来源" MinWidth="160" SelectionChanged="OnFilterChanged">
+          <ComboBoxItem Content="全部" Tag="all" IsSelected="True" />
+        </ComboBox>
+        <TextBox x:Name="SearchBox" Header="搜索" PlaceholderText="关键字（不区分大小写）"
+                 MinWidth="220" TextChanged="OnSearchChanged" />
+      </StackPanel>
+
+      <StackPanel Orientation="Horizontal" Spacing="16">
+        <ToggleSwitch x:Name="DebugToggle" Header="调试模式（本机最低级别）" OnContent="debug" OffContent="info"
+                      Toggled="OnDebugToggled" />
+        <ToggleSwitch x:Name="ServerLogToggle" Header="跟随服务端运行日志" OnContent="开" OffContent="关"
+                      Toggled="OnServerLogToggled" MinWidth="0" />
+        <ToggleSwitch x:Name="AutoScrollToggle" Header="自动滚动" OnContent="开" OffContent="关" IsOn="True" MinWidth="0" />
+        <Button Content="清空本机日志" Click="OnClear" VerticalAlignment="Bottom" />
+        <Button Content="导出日志" Click="OnExport" VerticalAlignment="Bottom" />
+      </StackPanel>
+    </StackPanel>
+
+    <Border Grid.Row="1" Style="{StaticResource OcCard}" Padding="0">
+      <ListView x:Name="LogList" SelectionMode="None" Padding="4" IsItemClickEnabled="True" ItemClick="OnLogClick">
+        <ListView.ItemTemplate>
+          <DataTemplate>
+            <StackPanel Padding="4,2" Spacing="2">
+              <TextBlock Text="{Binding Header}" FontFamily="Consolas" FontSize="12"
+                         TextWrapping="Wrap" Foreground="{Binding LevelBrush}" />
+              <TextBlock Text="{Binding Detail}" FontFamily="Consolas" FontSize="11"
+                         TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                         Visibility="{Binding DetailVisibility}" />
+            </StackPanel>
+          </DataTemplate>
+        </ListView.ItemTemplate>
+      </ListView>
+    </Border>
+  </Grid>
+</Page>

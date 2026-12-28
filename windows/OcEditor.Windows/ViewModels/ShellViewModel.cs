@@ -79,6 +79,20 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
     public ObservableCollection<ModInfo> ModsList { get; } = new();
     public IReadOnlyList<TabDescriptor> BuiltinTabs => UiRegistry.BuiltinTabs;
 
+    /// <summary>统一日志内存缓冲（供「日志」页绑定）。</summary>
+    public ObservableCollection<AppLogEntry> Logs => AppLog.Entries;
+    public AppLogLevel LogLevel => AppLog.MinLevel;
+    /// <summary>当前账号是否拥有 server.logs.read（决定日志页能否拉取服务端运行日志）。</summary>
+    public bool HasServerLogsPermission => Identity?.HasPermission("server.logs.read") ?? false;
+    public WorkspaceRepository? Repository => _repository;
+
+    public void SetLogLevel(AppLogLevel level)
+    {
+        AppLog.SetMinLevel(level);
+        AppLog.Info("host", $"日志级别切换为 {AppLog.LevelName(level)}");
+        OnPropertyChanged(nameof(LogLevel));
+    }
+
     public ProjectDocument? CurrentProject
     {
         get => _currentProject;
@@ -187,6 +201,7 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
             if (!SetProperty(ref _identity, value)) return;
             OnPropertyChanged(nameof(IdentityText));
             OnPropertyChanged(nameof(CanAdmin));
+            OnPropertyChanged(nameof(HasServerLogsPermission));
             Admin.NotifyIdentityChanged();
             IdentityChanged?.Invoke();
         }
@@ -373,6 +388,7 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
             _connectionSettings.Save();
             var ready = await StartLocalServerAsync();
             await ConnectCoreAsync(new Uri(ready.WsUrl), user, password);
+            AppLog.Info("user", $"登录内置服务成功 用户={user}");
         }
         catch (Exception error)
         {
@@ -408,6 +424,7 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
             _connectionSettings.RemoteUser = user;
             _connectionSettings.Save();
             await ConnectCoreAsync(normalized.Endpoint, user, password);
+            AppLog.Info("user", $"连接远程服务器成功 {normalized.DisplayUrl} 用户={user}");
         }
         catch (Exception error)
         {
@@ -438,10 +455,12 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
             RemoteUser = _connectionSettings.RemoteUser;
             _connectionSettings.Mode = "remote";
             _connectionSettings.Save();
+            AppLog.Info("user", "切换到远程服务器模式");
         }
         catch (Exception error)
         {
             LastError = error.Message;
+            AppLog.Warn("user", $"切换到远程服务器模式失败：{error.Message}");
         }
         finally
         {
@@ -470,10 +489,12 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
             _connectionSettings.LocalUser = LocalUser;
             _connectionSettings.Save();
             StatusText = "内置服务已启动，请在设置中输入账号密码登录";
+            AppLog.Info("user", "切换到内置服务模式");
         }
         catch (Exception error)
         {
             LastError = error.Message;
+            AppLog.Warn("user", $"切换到内置服务模式失败：{error.Message}");
             ConnectionText = "连接失败";
             StatusText = "内置服务启动失败";
         }
@@ -536,6 +557,7 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
 
     private void ApplyConnectFailure(Exception error, string stage)
     {
+        AppLog.Warn("user", $"{stage}：{error.Message}");
         LastError = error.Message;
         ConnectionText = "连接失败";
         IsConnected = false;
@@ -725,9 +747,11 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
                 if (ret < 0) StatusText = $"模组 {modId} projectOpened 返回 {ret} {result}";
             }
             StatusText = $"已打开《{project.Name}》";
+            AppLog.Info("user", $"打开工程《{project.Name}》 rev {project.Revision}");
         }
         catch (Exception error)
         {
+            AppLog.Warn("user", $"打开工程失败：{error.Message}");
             LastError = error.Message;
             StatusText = "打开工程失败";
         }
@@ -747,9 +771,11 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
             await RefreshAsync();
             await OpenProjectAsync(meta.Id);
             StatusText = $"已创建《{meta.Name}》";
+            AppLog.Info("user", $"创建工程《{meta.Name}》");
         }
         catch (Exception error)
         {
+            AppLog.Warn("user", $"创建工程失败：{error.Message}");
             LastError = error.Message;
         }
         finally
@@ -773,9 +799,11 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
             }
             await RefreshAsync();
             StatusText = purge ? $"已彻底删除《{project.Name}》" : $"《{project.Name}》已移入回收站";
+            AppLog.Info("user", purge ? $"彻底删除工程《{project.Name}》" : $"工程《{project.Name}》移入回收站");
         }
         catch (Exception error)
         {
+            AppLog.Warn("user", $"删除工程失败：{error.Message}");
             LastError = error.Message;
         }
         finally
@@ -867,9 +895,11 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
             RefreshMods();
             ApplyTheme();
             StatusText = $"已安装模组：{Path.GetFileName(path)}";
+            AppLog.Info("user", $"安装模组 {Path.GetFileName(path)}");
         }
         catch (Exception error)
         {
+            AppLog.Warn("user", $"安装模组失败：{error.Message}");
             LastError = $"安装模组失败：{error.Message}";
         }
         finally
@@ -884,6 +914,7 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
         RefreshMods();
         ApplyTheme();
         StatusText = mod.Enabled ? $"已禁用模组 {mod.Name}" : $"已启用模组 {mod.Name}";
+        AppLog.Info("user", mod.Enabled ? $"禁用模组 {mod.Name} {mod.Version}" : $"启用模组 {mod.Name} {mod.Version}");
         if (!string.IsNullOrEmpty(mod.DisabledReason)) LastError = mod.DisabledReason;
     }
 
@@ -893,6 +924,7 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
         RefreshMods();
         ApplyTheme();
         StatusText = $"已卸载模组 {mod.Name}";
+        AppLog.Info("user", $"卸载模组 {mod.Name}");
     }
 
     public void ApplyTheme()
@@ -932,9 +964,11 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
             var path = Path.Combine(directory, $"{CurrentProject.Name}-{DateTime.Now:yyyyMMdd-HHmmss}{extension}");
             await File.WriteAllBytesAsync(path, binary.Bytes);
             StatusText = $"已导出到 {path}";
+            AppLog.Info("user", $"导出工程《{CurrentProject.Name}》格式 {format} 到 {path}");
         }
         catch (Exception error)
         {
+            AppLog.Warn("user", $"导出工程失败：{error.Message}");
             LastError = $"导出失败：{error.Message}";
         }
     }
@@ -950,9 +984,11 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
             var path = Path.Combine(directory, $"{CurrentProject.Id}-{binary.Filename}");
             await File.WriteAllBytesAsync(path, binary.Bytes);
             StatusText = $"素材已保存到 {path}";
+            AppLog.Info("user", $"下载素材 {asset.Name} 到 {path}");
         }
         catch (Exception error)
         {
+            AppLog.Warn("user", $"下载素材失败：{error.Message}");
             LastError = $"下载素材失败：{error.Message}";
         }
     }
@@ -965,10 +1001,12 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
             await _repository.DeleteAssetAsync(CurrentProject.Id, asset.Id);
             Assets.Remove(asset);
             StatusText = $"已删除素材 {asset.Name}";
+            AppLog.Info("user", $"删除素材 {asset.Name}");
             Raise(nameof(ProjectSubtitle));
         }
         catch (Exception error)
         {
+            AppLog.Warn("user", $"删除素材失败：{error.Message}");
             LastError = $"删除素材失败：{error.Message}";
         }
     }
@@ -993,6 +1031,7 @@ public sealed class ShellViewModel : ObservableObject, IAsyncDisposable
         {
             // 忽略
         }
+        AppLog.Info("host", "Windows 宿主正在关闭");
         if (_client is not null) await _client.DisposeAsync();
         _mods.Dispose();
         _server.Dispose();

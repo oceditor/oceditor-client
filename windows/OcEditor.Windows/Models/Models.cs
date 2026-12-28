@@ -88,7 +88,8 @@ public enum TabPageKind
     Assets,
     Settings,
     Mods,
-    ModTab
+    ModTab,
+    Logs
 }
 
 public sealed class CommandDescriptor

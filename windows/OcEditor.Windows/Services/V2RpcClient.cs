@@ -105,12 +105,14 @@ public sealed class V2RpcClient : IAsyncDisposable
         ConnectionStateChanged?.Invoke("connecting");
         _loginUser = username;
         _loginPassword = password;
+        AppLog.Info("net", $"连接服务器 {Endpoint} 用户={(string.IsNullOrEmpty(username) ? "(无)" : username)}");
         try
         {
             await _socket.ConnectAsync(Endpoint, cancellationToken);
         }
         catch (Exception error)
         {
+            AppLog.Warn("net", $"连接服务器失败 {Endpoint}：{error.Message}");
             if (_certificatePolicy?.LastChallenge is { } challenge)
             {
                 throw new TlsTrustRequiredException(challenge, error);
@@ -153,7 +155,17 @@ public sealed class V2RpcClient : IAsyncDisposable
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
         await using var registration = timeout.Token.Register(() =>
             ackSource.TrySetException(new TimeoutException("等待 HELLO_ACK 超时")));
-        var info = await ackSource.Task;
+        ServerInfoView info;
+        try
+        {
+            info = await ackSource.Task;
+        }
+        catch (Exception error)
+        {
+            AppLog.Warn("net", $"握手失败 {Endpoint}：{error.Message}");
+            throw;
+        }
+        AppLog.Info("net", $"握手完成：服务端 {info.Version} · api v{info.ApiVersion} · schema {info.SchemaHash}");
         ConnectionStateChanged?.Invoke("connected");
         return info;
     }
@@ -199,6 +211,7 @@ public sealed class V2RpcClient : IAsyncDisposable
             });
             // 会话令牌只保存在内存，不落盘；断开即丢弃
             _sessionToken = Oc.Str(loginResult, "sessionToken");
+            AppLog.Info("auth", $"登录成功 用户={_loginUser}");
             _pendingInfo = _pendingInfo is null
                 ? null
                 : _pendingInfo with { Identity = await FetchIdentityAsync(loginResult) };
@@ -206,6 +219,7 @@ public sealed class V2RpcClient : IAsyncDisposable
         }
         catch (Exception error)
         {
+            AppLog.Warn("auth", $"登录失败 用户={_loginUser}：{error.Message}");
             _helloAck?.TrySetException(error);
         }
     }
@@ -233,8 +247,9 @@ public sealed class V2RpcClient : IAsyncDisposable
                 string.IsNullOrEmpty(Oc.Str(who, "role")) ? Oc.Str(loginResult, "role") : Oc.Str(who, "role"),
                 permissions);
         }
-        catch
+        catch (Exception error)
         {
+            AppLog.Warn("auth", $"读取身份信息失败：{error.Message}");
             return null;
         }
     }
@@ -255,9 +270,10 @@ public sealed class V2RpcClient : IAsyncDisposable
     {
         var opId = ResolveOpId(op);
         var reqId = Interlocked.Increment(ref _counter);
-        var pending = new PendingRequest { Kind = PendingKind.Call };
+        var pending = new PendingRequest { Kind = PendingKind.Call, Op = op };
         pending.Task = CreateTimeoutTask(pending, RequestTimeout, reqId, cancellationToken);
         _pending[reqId] = pending;
+        AppLog.Debug("rpc", $"请求 {op} #{reqId}");
 
         try
         {
@@ -270,8 +286,9 @@ public sealed class V2RpcClient : IAsyncDisposable
                 Payload = Cbor.EncodeStrings(payload ?? new Dictionary<string, object?>())
             }, cancellationToken);
         }
-        catch
+        catch (Exception error)
         {
+            AppLog.Warn("rpc", $"发送请求失败 {op} #{reqId}：{error.Message}");
             _pending.TryRemove(reqId, out _);
             throw;
         }
@@ -290,7 +307,8 @@ public sealed class V2RpcClient : IAsyncDisposable
     {
         var opId = ResolveOpId(op);
         var reqId = Interlocked.Increment(ref _counter);
-        var pending = new PendingRequest { Kind = PendingKind.Upload };
+        var pending = new PendingRequest { Kind = PendingKind.Upload, Op = op };
+        AppLog.Debug("rpc", $"上传 {op} #{reqId} ({bytes.Length}B)");
         pending.Ready = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
         pending.Task = CreateTimeoutTask(pending, BinaryTimeout, reqId, cancellationToken);
         _pending[reqId] = pending;
@@ -350,8 +368,10 @@ public sealed class V2RpcClient : IAsyncDisposable
         var pending = new PendingRequest
         {
             Kind = PendingKind.Download,
+            Op = op,
             Stream = new DownloadState()
         };
+        AppLog.Debug("rpc", $"下载 {op} #{reqId}");
         pending.Task = CreateTimeoutTask(pending, BinaryTimeout, reqId, cancellationToken);
         _pending[reqId] = pending;
 
@@ -376,6 +396,7 @@ public sealed class V2RpcClient : IAsyncDisposable
             if (_pending.TryRemove(reqId, out var removed))
             {
                 removed.Timer?.Dispose();
+                AppLog.Warn("rpc", $"请求超时 {removed.Op} #{reqId}（{timeout.TotalSeconds:0}s）");
                 pending.Completion.TrySetException(new TimeoutException("请求超时"));
             }
         }, null, timeout, Timeout.InfiniteTimeSpan);
@@ -422,15 +443,17 @@ public sealed class V2RpcClient : IAsyncDisposable
         catch (OperationCanceledException)
         {
         }
-        catch (Exception)
+        catch (Exception error)
         {
             // 连接异常：通知并让所有等待方失败
+            AppLog.Warn("net", $"连接异常中断：{error.Message}");
         }
         finally
         {
             if (!_closed)
             {
                 _closed = true;
+                AppLog.Info("net", $"服务器连接已断开 {Endpoint}");
                 FailAll(new RpcException("network_error", "连接已断开，请重试"));
                 ConnectionStateChanged?.Invoke("disconnected");
             }
@@ -444,8 +467,9 @@ public sealed class V2RpcClient : IAsyncDisposable
         {
             frame = FrameCodec.Decode(bytes);
         }
-        catch
+        catch (Exception error)
         {
+            AppLog.Warn("rpc", $"帧解码失败：{error.Message}");
             return;
         }
 
@@ -459,6 +483,7 @@ public sealed class V2RpcClient : IAsyncDisposable
             case ProtocolConstants.FrameTypes.Ext:
                 return;
             case ProtocolConstants.FrameTypes.Bye:
+                AppLog.Info("net", "服务器已关闭连接");
                 FailAll(new RpcException("network_error", "服务器已关闭连接"));
                 return;
         }
@@ -585,9 +610,10 @@ public sealed class V2RpcClient : IAsyncDisposable
                 })
             }, CancellationToken.None);
         }
-        catch
+        catch (Exception error)
         {
             // 断线由接收循环处理
+            AppLog.Warn("net", $"心跳发送失败：{error.Message}");
         }
     }
 
@@ -622,11 +648,13 @@ public sealed class V2RpcClient : IAsyncDisposable
         pending.Timer?.Dispose();
         if (error is not null)
         {
+            AppLog.Warn("rpc", $"请求失败 {pending.Op} #{reqId}：{error.Message}");
             pending.Ready?.TrySetException(error);
             pending.Completion.TrySetException(error);
         }
         else
         {
+            AppLog.Debug("rpc", $"请求完成 {pending.Op} #{reqId}");
             pending.Completion.TrySetResult(value);
         }
     }
@@ -715,6 +743,7 @@ public sealed class V2RpcClient : IAsyncDisposable
         }
         _closed = true;
         _heartbeat?.Dispose();
+        AppLog.Info("net", $"主动断开连接 {Endpoint}");
         try
         {
             if (_socket.State == WebSocketState.Open)
@@ -763,6 +792,7 @@ public sealed class V2RpcClient : IAsyncDisposable
     private sealed class PendingRequest
     {
         public PendingKind Kind { get; init; }
+        public string Op { get; init; } = string.Empty;
         public TaskCompletionSource<object?>? Ready { get; set; }
         public TaskCompletionSource<object?> Completion { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Task<object?> Task { get; set; } = System.Threading.Tasks.Task.FromResult<object?>(null);
